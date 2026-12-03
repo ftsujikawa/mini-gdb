@@ -35,6 +35,7 @@ SECTIONS = [
     ("13", "test_13_extended", "追加: 正常系10件・異常系10件・境界値10件"),
     ("14", "test_14_features", "追加機能: 引数・条件付き停止・停止点管理・メモリ表示"),
     ("15", "test_15_inline_conditions", "追加機能: b/breakの条件同時指定"),
+    ("16", "test_16_libraries", "elfutils: ELF/DWARFライブラリ統合"),
 ]
 
 

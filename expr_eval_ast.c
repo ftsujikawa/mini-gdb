@@ -130,7 +130,7 @@ static int read_typed_value(unsigned long addr,
     else
         *value_out = (unsigned long)word;
 
-    if (resolved.encoding == DW_ATE_signed) {
+    if (resolved.encoding == DW_ATE_signed || resolved.encoding == DW_ATE_signed_char) {
         if (resolved.size == 1)
             *value_out = (unsigned long)(long)(int8_t)*value_out;
         else if (resolved.size == 2)

@@ -416,7 +416,7 @@ static int read_typed_value(unsigned long addr,
     else
         *value_out = (unsigned long)word;
 
-    if (resolved.encoding == DW_ATE_signed) {
+    if (resolved.encoding == DW_ATE_signed || resolved.encoding == DW_ATE_signed_char) {
         if (resolved.size == 1)
             *value_out = (unsigned long)(long)(int8_t)*value_out;
         else if (resolved.size == 2)
@@ -2354,9 +2354,7 @@ void set_command(const char *args)
 
 static int var_in_scope(const var_entry_t *v, unsigned long rip)
 {
-    unsigned long debug_rip = to_debug_addr(rip);
-
-    return debug_rip >= v->scope_low && debug_rip < v->scope_high;
+    return variable_in_scope(v, rip);
 }
 
 static void var_entry_to_result(const var_entry_t *v, eval_result_t *res)

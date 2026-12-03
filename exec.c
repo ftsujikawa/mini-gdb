@@ -185,7 +185,14 @@ void run_target(char *command)
         debuggee_realpath[sizeof(debuggee_realpath) - 1] = '\0';
     }
 
-    load_symbols(program);
+    if (load_symbols(program) != 0) {
+        kill(pid, SIGKILL);
+        while (waitpid(pid, NULL, 0) == -1 && errno == EINTR)
+            ;
+        dbg.running = 0;
+        printf("[-] failed to load target\n");
+        return;
+    }
     load_line_table(program);
     load_variables(program);
 
