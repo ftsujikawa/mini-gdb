@@ -32,13 +32,46 @@ ELFシンボル・DWARFデバッグ情報（行番号・変数・型）の読み
 
 必要なツールは `gcc`、`make`、`pkg-config`、開発ライブラリは
 elfutils 0.171以上の `libelf` と `libdw` です（検証環境: 0.190）。
-Debian/Ubuntuでは `sudo apt-get install libelf-dev libdw-dev pkg-config` で導入できます。
 ライブラリは必須で、未導入ならMakefileがエラーを表示します。逆アセンブルには `objdump`、自動テスト
 には Python 3 を使用します。Bison/Flexは任意で、両方が揃った場合にのみ
 生成パーサを使用し、どちらか一方でも欠ける場合は手書き版になります。
 
+### libelf／libdwの導入（Debian／Ubuntu）
+
+リポジトリのルートでビルドする前に、開発用ヘッダーとリンク用ライブラリを
+インストールしてください。実行用パッケージだけではビルドできません。
+
 ```sh
-make
+sudo apt-get update
+sudo apt-get install -y build-essential libelf-dev libdw-dev pkg-config binutils python3
+# 生成パーサを使用する場合（任意）
+sudo apt-get install -y bison flex
+```
+
+`libelf-dev` はELF読み込み、`libdw-dev` はDWARF読み込みに必要です。
+`pkg-config` はMakefileがヘッダーとリンクオプションを取得するために使用します。
+`binutils` は逆アセンブルおよび統合テストの `objdump`／`objcopy`／`strip` を提供します。
+
+次のコマンドで両ライブラリの検出とバージョンを確認できます。
+`--exists` は成功時に何も表示せず、終了コード0を返します。
+
+```sh
+pkg-config --exists 'libelf >= 0.171' 'libdw >= 0.171'
+pkg-config --modversion libelf libdw
+pkg-config --cflags --libs libdw libelf
+```
+
+検証環境では両方とも `0.190`、リンクオプションには `-ldw -lelf` が含まれます。
+検出に失敗した場合は開発パッケージと `pkg-config` のインストールを確認してください。
+標準以外の場所へ導入した場合は、その `.pc` ファイルのディレクトリを
+`PKG_CONFIG_PATH` に追加し、実行時にも共有ライブラリを検索できるよう設定してください。
+
+### ビルドと確認
+
+```sh
+make -B
+ldd ./tdb  # libdw.so.1 と libelf.so.1 が解決されていることを確認
+python3 tests/run.py 16  # ELF／DWARFライブラリ統合テスト
 ```
 
 `tdb`本体と、動作確認用のサンプルデバッギー（`target`/`leak_target`/

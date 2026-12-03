@@ -42,6 +42,8 @@ ELF/DWARF 付きの C 実行ファイルです。
 
 elfutils 0.171以上のlibelf/libdw開発パッケージとpkg-configが必須です。
 Ubuntu: `sudo apt-get install libelf-dev libdw-dev pkg-config`。検証環境は0.190。
+導入から検出・リンク確認までの手順は、README.mdの
+「libelf／libdwの導入（Debian／Ubuntu）」と「ビルドと確認」を参照してください。
 
 ```sh
 make
