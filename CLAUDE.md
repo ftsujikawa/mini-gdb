@@ -35,7 +35,7 @@ ELF/DWARF 付きの C 実行ファイルです。
 - `ui.c`: REPL、コマンドディスパッチ、ソース/逆アセンブル/レジスタ/バックトレース表示
 - `util.c`: ULEB/SLEB、ファイル名、アドレス変換などの共通処理
 - `target.c`, `leak_target.c`, `thread_target.c`, `fork_target.c`: 手動確認用デバッグ対象
-- `tests/`: Python標準ライブラリだけで動く対話テスト。`tests/fixtures/` は上限テスト用
+- `tests/`: Python標準ライブラリの対話テスト。`tests/fixtures/` は上限・argv・条件・メモリ表示の検証用
 
 ## ビルドとテスト
 
@@ -43,6 +43,9 @@ ELF/DWARF 付きの C 実行ファイルです。
 make
 python3 tests/run.py
 python3 tests/run.py 08a 08b
+python3 tests/run.py 14 15
+MAKEFLAGS='HAVE_BISON= HAVE_FLEX=' python3 tests/run.py
+make -B  # 構成切替後は通常構成へ戻す
 make clean
 ```
 
@@ -53,12 +56,17 @@ make clean
 
 デバッグ対象は通常 `gcc -g` でビルドしてください。スレッド対象には
 `-pthread` が必要です。`dis` の表示には実行時に `objdump` が必要です。
+テストランナーは最初に `make -B` を実行します。2026-12-04のコード
+`a75a202` の検証では、両構成ともsetupを含む全205件が成功しました。
+`.o` はGit追跡対象外です。生成パーサとビルド済みバイナリはコミット対象を
+明示して除外し、ユーザーの生成物を無断で削除・復元しないでください。
 
 ## コマンドの入口
 
 コマンド入力は `ui.c:handle()` から各サブシステムへ振り分けられます。
 代表的な操作は `run`, `b`/`break`, `c`, `si`, `s`, `n`, `up`, `p`/`print`,
-`set`, `watch`, `threads`, `thread`, `lock`, `unlock`, `regs`, `tb`, `syms`,
+`tbreak`, `condition`, `enable`, `disable`, `ignore`, `set`, `watch`,
+`threads`, `thread`, `lock`, `unlock`, `regs`, `tb`, `syms`,
 `x`, `list`, `dis`, `dbg`, `lines`, `show`, `kill`, `q` です。完全な仕様は
 `README.md` と `docs/01_要件定義書.md`--`docs/04_テスト仕様書.md`を参照してください。
 
@@ -67,6 +75,8 @@ make clean
 - アドレスは、ELF/DWARF内のデバッグアドレスと実行時アドレスを `to_debug_addr()` / `to_runtime_addr()` で変換します。PIE対応コードを変更する場合はこの境界を壊さないでください。
 - `dbg.current_tid` は現在選択中のスレッドです。`dbg.pid` は `run` で起動した元プロセスのPIDであり、fork後の操作では対象TIDと所属TGIDを区別する必要があります。
 - ブレークポイント命中時は元命令を復元してRIPを戻します。次の継続時にstep overして再アームするため、削除やウォッチポイント設定との順序に注意してください。
+- 同時INT3は `thread_t.pending_breakpoint` に保持して通常の条件判定へ回します。同期処理内で無条件に通過させないでください。再アームの所有TIDと現在選択中TIDも区別してください。
+- 条件は命中スコープで評価し、無視回数消費が先です。`p` の形式指定は両構成で使える `p /x expr` を例示してください。
 - スレッド/プロセス停止時はオールストップを維持します。scheduler lock中は指定TIDだけを再開し、対象終了時にロックを解除して他を再開します。
 - heap-traceはメインプロセス/メインスレッドを前提とした実装で、マルチスレッドからのallocator呼び出しは完全対応ではありません。
 - `fork`/`vfork` の子が後で `execve` して別の実行ファイルになるケースは追跡対象外です。
