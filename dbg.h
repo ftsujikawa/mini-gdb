@@ -55,6 +55,7 @@ typedef struct {
                 * tid == pid marks a process's root/main thread */
     int active;
     int running; /* 1 = resumed (PTRACE_CONT'd), 0 = stopped */
+    unsigned long pending_breakpoint; /* INT3 caught during all-stop sync */
 } thread_t;
 
 extern thread_t threads[MAX_THREADS];
@@ -66,6 +67,10 @@ typedef struct {
     unsigned long addr;
     long original_data;
     int enabled;
+    int temporary;
+    unsigned long hit_count;
+    unsigned long ignore_count;
+    char condition[256];
 } breakpoint_t;
 
 extern breakpoint_t breakpoints[MAX_BREAKPOINTS];
@@ -298,6 +303,9 @@ int expr_to_ulong_bison(const expr_bison_c_expr_t *node, unsigned long *out);
 int resolve_lvalue(const char *expr, unsigned long rip,
                     unsigned long *addr, uint32_t *type_off,
                     char *label, size_t label_sz);
+int evaluate_scalar(const char *expr, unsigned long rip, unsigned long *value);
+void breakpoint_command(const char *operation, const char *args);
+void examine_command(const char *args);
 void print_watch_value(const char *label, unsigned long value, uint32_t type_off);
 
 void load_symbols(char *path);

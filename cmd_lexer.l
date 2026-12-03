@@ -30,7 +30,12 @@ EOL     (\r?\n)
 {WS}                    ;
 
 <INITIAL>{
-"run"                   return T_RUN;
+"run"                   { BEGIN(ARG); return T_RUN; }
+"tbreak"                { BEGIN(ARG); return T_TBREAK; }
+"condition"             { BEGIN(ARG); return T_CONDITION; }
+"enable"                { BEGIN(ARG); return T_ENABLE; }
+"disable"               { BEGIN(ARG); return T_DISABLE; }
+"ignore"                { BEGIN(ARG); return T_IGNORE; }
 "c"                     return T_C;
 "si"                    return T_SI;
 "s"                     return T_S;
@@ -55,6 +60,7 @@ EOL     (\r?\n)
 "dbg"                   { BEGIN(ARG); return T_DBG; }
 "lines"                 { BEGIN(ARG); return T_LINES; }
 "x"                     { BEGIN(ARG); return T_X; }
+"x/"[^ \t\r\n]*         { yyless(1); BEGIN(ARG); return T_X; }
 "print"                 { BEGIN(ARG); return T_PRINT; }
 "p"                     { BEGIN(ARG); return T_P; }
 "set"                   { BEGIN(ARG); return T_SET; }

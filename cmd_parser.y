@@ -32,6 +32,7 @@ void cmdyyerror(const char *s);
 %token T_L T_LIST T_DIS T_B T_BREAK T_DEL T_DELETE T_SHOW T_DBG T_LINES T_X
 %token T_P T_PRINT T_SET T_WATCH T_THREADS T_THREAD T_LOCK T_UNLOCK
 %token T_HELP T_Q
+%token T_TBREAK T_CONDITION T_ENABLE T_DISABLE T_IGNORE
 
 %%
 
@@ -47,8 +48,18 @@ opt_eol
 line
     : T_EOL
         { set_cmd(CMD_INVALID, NULL); }
-    | T_RUN T_WORD T_EOL
+    | T_RUN T_REST opt_eol
         { set_cmd(CMD_RUN, $2); }
+    | T_TBREAK T_REST opt_eol
+        { set_cmd(CMD_TBREAK, $2); }
+    | T_CONDITION T_REST opt_eol
+        { set_cmd(CMD_CONDITION, $2); }
+    | T_ENABLE T_REST opt_eol
+        { set_cmd(CMD_ENABLE, $2); }
+    | T_DISABLE T_REST opt_eol
+        { set_cmd(CMD_DISABLE, $2); }
+    | T_IGNORE T_REST opt_eol
+        { set_cmd(CMD_IGNORE, $2); }
     | T_C T_EOL
         { set_cmd(CMD_C, NULL); }
     | T_S T_EOL

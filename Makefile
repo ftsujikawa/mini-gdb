@@ -6,7 +6,7 @@ CORE_SRCS=dbg_globals.c util.c memory.c dwarf.c expr.c sym.c exec.c ui.c heap.c
 HAVE_BISON:=$(shell command -v bison 2>/dev/null)
 HAVE_FLEX:=$(shell command -v flex 2>/dev/null)
 
-ifeq ($(strip $(HAVE_BISON)$(HAVE_FLEX)),)
+ifeq ($(and $(HAVE_BISON),$(HAVE_FLEX)),)
   SRCS=$(CORE_SRCS) cmd.c
 else
   SRCS=$(CORE_SRCS) cmd_bison.c cmd_parser.c cmd_lexer.c \
@@ -17,6 +17,10 @@ endif
 OBJS=$(SRCS:.c=.o)
 
 all: tdb target leak_target thread_target fork_target
+
+$(OBJS): dbg.h heap.h
+cmd.o cmd_bison.o cmd_parser.o cmd_lexer.o ui.o: cmd.h
+expr_ast.o expr_parse.o expr_eval_ast.o expr_parser.o expr_lexer.o: expr_ast.h expr_bison.h
 
 tdb: $(OBJS)
 	$(CC) $(CFLAGS) $(OBJS) -o tdb
