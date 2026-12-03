@@ -17,6 +17,8 @@ void expryyerror(const char *s);
 %}
 
 %define api.prefix {expryy}
+%define parse.error custom
+%define parse.lac full
 
 %union {
     unsigned long u64;
@@ -105,6 +107,23 @@ primary
   ;
 
 %%
+
+static int yyreport_syntax_error(const yypcontext_t *ctx)
+{
+    yysymbol_kind_t expected[YYNTOKENS];
+    int count = yypcontext_expected_tokens(ctx, expected, YYNTOKENS);
+    if (count < 0)
+        return count;
+
+    for (int i = 0; i < count; i++) {
+        if (!strcmp(yysymbol_name(expected[i]), "')'")) {
+            expryyerror("expected ')'");
+            return 0;
+        }
+    }
+    expryyerror("syntax error");
+    return 0;
+}
 
 void expryyerror(const char *s)
 {

@@ -116,9 +116,10 @@ static int read_typed_value(unsigned long addr,
     if (resolved.kind != TYPE_BASE)
         return -1;
 
-    long word = read_memory(addr);
-    if (word == -1)
+    unsigned long raw;
+    if (peek_word(addr, &raw) != 0)
         return -1;
+    long word = (long)raw;
 
     if (resolved.size <= 1)
         *value_out = (unsigned long)(word & 0xff);
@@ -129,6 +130,14 @@ static int read_typed_value(unsigned long addr,
     else
         *value_out = (unsigned long)word;
 
+    if (resolved.encoding == DW_ATE_signed) {
+        if (resolved.size == 1)
+            *value_out = (unsigned long)(long)(int8_t)*value_out;
+        else if (resolved.size == 2)
+            *value_out = (unsigned long)(long)(int16_t)*value_out;
+        else if (resolved.size == 4)
+            *value_out = (unsigned long)(long)(int32_t)*value_out;
+    }
     return 0;
 }
 
@@ -253,11 +262,15 @@ static int apply_index(eval_result_t *res, long index)
     if (get_cached_type(res->type_off, &ti) != 0)
         return -1;
     resolve_type_alias(&ti, &res->type_off);
-    if (ti.kind != TYPE_ARRAY) {
+    if (ti.kind == TYPE_POINTER) {
+        if (peek_word(res->addr, &res->addr) != 0)
+            return -1;
+        ti.elem_type_off = ti.ref_off;
+    } else if (ti.kind != TYPE_ARRAY) {
         printf("not an array: %s\n", res->label);
         return -1;
     }
-    if (index < 0 || index >= ti.array_count) {
+    if (ti.kind == TYPE_ARRAY && (index < 0 || index >= ti.array_count)) {
         printf("index %ld out of range for %s\n", index, res->label);
         return -1;
     }
@@ -437,10 +450,16 @@ static int eval_ast(const expr_ast_t *n, unsigned long rip, c_expr_t *out)
             return 0;
         case UOP_DEREF:
             if (!x.has_lval) {
-                printf("invalid dereference\n");
-                return -1;
-            }
-            if (apply_deref(&x.lval, 1) != 0)
+                type_info_t ti;
+                if (get_cached_type(x.rvalue_type_off, &ti) != 0 ||
+                    ti.kind != TYPE_POINTER) {
+                    printf("invalid dereference\n");
+                    return -1;
+                }
+                x.lval.addr = (unsigned long)x.value;
+                x.lval.type_off = ti.ref_off;
+                x.lval.label[0] = '\0';
+            } else if (apply_deref(&x.lval, 1) != 0)
                 return -1;
             out->has_lval = 1;
             out->lval = x.lval;

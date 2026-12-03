@@ -10,6 +10,7 @@ Usage:
 """
 import importlib
 import os
+import subprocess
 import sys
 import time
 
@@ -31,10 +32,15 @@ SECTIONS = [
     ("10", "test_10_repl", "10. REPL・コマンドライン"),
     ("11", "test_11_errors", "11. 異常系"),
     ("12", "test_12_limits", "12. 非機能（制限値）"),
+    ("13", "test_13_extended", "追加: 正常系10件・異常系10件・境界値10件"),
 ]
 
 
 def main():
+    # Tracked binaries/objects may come from another checkout and contain
+    # stale code or absolute DWARF source paths. Rebuild even when their
+    # timestamps would otherwise make them appear up to date.
+    subprocess.run(["make", "-B"], cwd=os.path.dirname(TESTS_DIR), check=True)
     requested = set(sys.argv[1:])
     sections = [s for s in SECTIONS if not requested or s[0] in requested]
 

@@ -1,7 +1,7 @@
 """
 04_テスト仕様書.md 5a章「ウォッチポイントテスト」(T-19c~T-19m)。
 
-前提どおり `target` を `b main`→`c` でヒットさせた状態
+前提どおり `target` を `b target.c:19`→`c` でヒットさせた状態
 （`target.c:19`、ローカル変数`x,y,ts,ts_ptr,sa,sa_ptr,pm`が有効）から
 1つの継続セッションで手順を進める。上限（4個、DR0-DR3制約）に達すると
 それ以降の`watch`は式やフラグの妥当性を問わず「too many watchpoints」
@@ -15,7 +15,7 @@ from harness import check, check_contains, check_regex, extract, run_scenario
 
 def run(r):
     run_scenario(r, [
-        ("setup", "target: b main -> c", _setup),
+        ("setup", "target: b target.c:19 -> c", _setup),
         ("T-19c", "設置", _t19c),
         ("T-19d", "一覧表示", _t19d),
         ("T-19j", "未解決の式", _t19j),
@@ -32,7 +32,9 @@ def run(r):
 
 def _setup(s):
     s.cmd("run target")
-    s.cmd("b main")
+    # Function-entry line tables differ across compilers. Stop at the
+    # assignment itself so the frame exists but x has not been written.
+    s.cmd("b target.c:19")
     out = s.cmd("c")
     check_contains(out, "target.c:19", "setup")
 
