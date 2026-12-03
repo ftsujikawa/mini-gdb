@@ -536,8 +536,8 @@ void show_help(void)
     printf("  thread <num>               switch regs/step/bt/print to that thread\n");
     printf("  lock <tid>                 run only tid on `c`/`s`/`si`/`n`/`up`; others stay stopped\n");
     printf("  unlock                     let `c`/`s`/`si`/`n`/`up` resume all threads again\n");
-    printf("  b|break <loc>              set breakpoint (addr, symbol, file:line)\n");
-    printf("  tbreak <loc>               breakpoint deleted after first stop\n");
+    printf("  b|break <loc> [if <expr>]  set optional conditional breakpoint\n");
+    printf("  tbreak <loc> [if <expr>]   breakpoint deleted after first stop\n");
     printf("  condition <num> [expr]     set condition, or clear if omitted\n");
     printf("  enable|disable <num>       enable/disable a breakpoint\n");
     printf("  ignore <num> <count>       skip the next count breakpoint hits\n");
@@ -564,6 +564,83 @@ void show_help(void)
     printf("  help                       show this help\n");
     printf("  q                          quit\n");
     printf("  Ctrl+C                     interrupt running program\n");
+}
+
+static void break_command(const char *args, int temporary)
+{
+    char location[512];
+    if (strlen(args) >= sizeof(location)) {
+        printf("breakpoint arguments too long\n");
+        return;
+    }
+    strcpy(location, args);
+    trim_line(location);
+    char *condition = NULL;
+    for (char *p = location; *p; p++) {
+        /* Only the standalone keyword is a separator. Names and paths
+         * containing "if" are ordinary locations. Keep the full RHS. */
+        if ((p == location || isspace((unsigned char)p[-1])) &&
+            p[0] == 'i' && p[1] == 'f' &&
+            (!p[2] || isspace((unsigned char)p[2]))) {
+            *p = '\0';
+            condition = p + 2;
+            while (isspace((unsigned char)*condition))
+                condition++;
+            trim_line(location);
+            if (!*condition)
+                goto usage;
+            if (strlen(condition) >= sizeof(breakpoints[0].condition)) {
+                printf("condition too long\n");
+                return;
+            }
+            break;
+        }
+    }
+    if (!*location)
+        goto usage;
+
+    unsigned long addr;
+    char *colon = strrchr(location, ':');
+    if (colon && colon[1]) {
+        char *end;
+        errno = 0;
+        long line = strtol(colon + 1, &end, 10);
+        if (!errno && !*end && line > 0 && line <= INT32_MAX) {
+            *colon = '\0';
+            if (lookup_line_addr(location, (int)line, &addr) != 0) {
+                printf("no line info for %s:%ld\n", location, line);
+                return;
+            }
+            goto resolved;
+        }
+    }
+    char *end;
+    errno = 0;
+    addr = strtoul(location, &end, 0);
+    if (errno || *end || end == location) {
+        const symbol_t *sym = lookup_symbol_entry(location);
+        if (!sym) {
+            printf("unknown symbol: %s\n", location);
+            return;
+        }
+        addr = sym->addr;
+        if (sym->type == STT_FUNC)
+            lookup_function_body_addr(sym, &addr);
+    }
+resolved:;
+    int old_count = bp_count;
+    set_breakpoint(addr);
+    /* Duplicate/rejected locations must not change an existing condition. */
+    if (bp_count > old_count) {
+        breakpoint_t *bp = &breakpoints[bp_count - 1];
+        bp->temporary = temporary;
+        if (condition)
+            strcpy(bp->condition, condition);
+    }
+    return;
+usage:
+    printf("usage: %s <addr|symbol|file:line> [if <expr>]\n",
+           temporary ? "tbreak" : "b|break");
 }
 
 void handle(char *line)
@@ -670,73 +747,9 @@ void handle(char *line)
                            cmd.arg ? cmd.arg : "");
         break;
     case CMD_TBREAK:
-    case CMD_BREAK: {
-        int old_count = bp_count;
-        /* Keep original behavior/errors by reusing old parsing code paths. */
-        char buf[256];
-        strncpy(buf, cmd.arg ? cmd.arg : "", sizeof(buf) - 1);
-        buf[sizeof(buf) - 1] = '\0';
-        trim_line(buf);
-
-        if (buf[0] == '\0') {
-            printf("usage: b|break <addr|symbol|file:line>\n");
-            break;
-        }
-
-        unsigned long addr;
-        char *colon = strrchr(buf, ':');
-
-        if (colon && colon[1] != '\0') {
-            char file[256];
-            size_t file_len = (size_t)(colon - buf);
-
-            if (file_len >= sizeof(file)) {
-                printf("invalid location: %s\n", buf);
-                break;
-            }
-
-            memcpy(file, buf, file_len);
-            file[file_len] = '\0';
-
-            char *line_end;
-            long line_num = strtol(colon + 1, &line_end, 10);
-
-            if (*line_end == '\0' && line_num > 0) {
-                if (lookup_line_addr(file, (int)line_num, &addr) == 0) {
-                    set_breakpoint(addr);
-                    if (cmd.kind == CMD_TBREAK && bp_count > old_count)
-                        breakpoints[bp_count - 1].temporary = 1;
-                } else {
-                    printf("no line info for %s:%ld\n", file, line_num);
-                }
-                break;
-            }
-        }
-
-        char *end;
-        addr = strtoul(buf, &end, 0);
-
-        if (*end == '\0' && end != buf) {
-            set_breakpoint(addr);
-        } else {
-            const symbol_t *sym = lookup_symbol_entry(buf);
-
-            if (!sym) {
-                printf("unknown symbol: %s\n", buf);
-                break;
-            }
-
-            addr = sym->addr;
-
-            if (sym->type == STT_FUNC)
-                lookup_function_body_addr(sym, &addr);
-
-            set_breakpoint(addr);
-        }
-        if (cmd.kind == CMD_TBREAK && bp_count > old_count)
-            breakpoints[bp_count - 1].temporary = 1;
+    case CMD_BREAK:
+        break_command(cmd.arg ? cmd.arg : "", cmd.kind == CMD_TBREAK);
         break;
-    }
     case CMD_DEL: {
         char *arg = cmd.arg ? cmd.arg : "";
         int is_watch = (arg[0] == 'w' || arg[0] == 'W');
