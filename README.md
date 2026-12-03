@@ -1,9 +1,8 @@
 # tdb (mini-gdb)
 
 Linux x86-64向けの、学習・検証用ミニマルソースレベルデバッガです。
-`ptrace(2)`によるプロセス制御、ELFシンボル解析、DWARFデバッグ情報解析
-（行番号テーブル・変数・型情報）を外部デバッグライブラリ（libdwarf等）
-に依存せず自前実装しています。
+`ptrace(2)`によるプロセス制御と、elfutils の `libelf`／`libdw` による
+ELFシンボル・DWARFデバッグ情報（行番号・変数・型）の読み込みを実装しています。
 
 ## 主な機能
 
@@ -31,7 +30,10 @@ Linux x86-64向けの、学習・検証用ミニマルソースレベルデバ�
 
 ## ビルド
 
-必要なツールは `gcc` と `make` です。逆アセンブルには `objdump`、自動テスト
+必要なツールは `gcc`、`make`、`pkg-config`、開発ライブラリは
+elfutils 0.171以上の `libelf` と `libdw` です（検証環境: 0.190）。
+Debian/Ubuntuでは `sudo apt-get install libelf-dev libdw-dev pkg-config` で導入できます。
+ライブラリは必須で、未導入ならMakefileがエラーを表示します。逆アセンブルには `objdump`、自動テスト
 には Python 3 を使用します。Bison/Flexは任意で、両方が揃った場合にのみ
 生成パーサを使用し、どちらか一方でも欠ける場合は手書き版になります。
 
@@ -190,3 +192,22 @@ MAKEFLAGS='HAVE_BISON= HAVE_FLEX=' python3 tests/run.py  # 手書き版で全件
 
 詳細は[01_要件定義書.md](docs/01_要件定義書.md)の「制約事項・前提条件」
 「スコープ外事項」を参照してください。
+
+## ELF／DWARFライブラリ
+
+`elf_image.c` がファイルとlibelfハンドルを管理し、`sym.c` はGElf APIで
+シンボルとPLTを読み込みます。`dwarf.c` はlibdwで複数コンパイル単位のDIE、
+型、変数位置、行番号を取得し、既存の式評価・停止点モデルへ変換します。
+型の遅延参照のため、DWARFハンドルは次回の `run` または終了まで保持します。
+
+DWARF 4／5、DWARF64形式、PIE／非PIE、zlib／GNU形式の圧縮デバッグ情報を
+統合テストで検証します。デバッグ情報がなくてもシンボルによる停止を利用でき、
+`.symtab` がない場合は `.dynsym` に残る公開シンボルを使用します。
+
+値評価は引き続き `-O0 -fno-omit-frame-pointer` を前提とし、変数位置は
+単独の `DW_OP_fbreg`／`DW_OP_addr`、配列は1次元、構造体メンバは最大16個です。
+ビットフィールド、複合位置式・位置リスト、別ファイルの型参照は未対応です。
+型IDは32ビットで、実DIEオフセットは `0xf0000000` 未満に限ります。
+CFIによる巻き戻し、共有ライブラリ全体の追跡、分離デバッグ情報の検索は未実装です。
+
+ライブラリ統合の検証: `python3 tests/run.py 16`（gcc・objcopy・stripが必要）。

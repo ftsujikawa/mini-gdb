@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <elf.h>
+#include <dwarf.h>
 
 #include "heap.h"
 
@@ -122,6 +123,7 @@ extern int sym_count;
 
 typedef struct {
     unsigned long addr;
+    unsigned long end_addr;
     char file[512];
     int line;
 } line_entry_t;
@@ -158,24 +160,6 @@ typedef struct {
 extern var_entry_t vars[MAX_VARS];
 extern int var_count;
 
-#define DW_TAG_array_type       0x01
-#define DW_TAG_member           0x0d
-#define DW_TAG_pointer_type     0x0f
-#define DW_TAG_structure_type   0x13
-#define DW_TAG_typedef          0x16
-#define DW_TAG_subrange_type    0x21
-#define DW_TAG_base_type        0x24
-#define DW_TAG_const_type       0x26
-
-#define DW_AT_type              0x49
-#define DW_AT_byte_size         0x0b
-#define DW_AT_encoding          0x3e
-#define DW_AT_data_member_location 0x38
-#define DW_AT_upper_bound       0x2f
-
-#define DW_ATE_signed           0x05
-#define DW_ATE_unsigned         0x07
-
 typedef enum {
     TYPE_UNKNOWN,
     TYPE_BASE,
@@ -210,42 +194,8 @@ typedef struct {
     type_info_t info;
 } type_cache_entry_t;
 
-#define DW_TAG_compile_unit     0x11
-#define DW_TAG_subprogram       0x2e
-#define DW_TAG_lexical_block    0x0b
-#define DW_TAG_variable         0x34
-#define DW_TAG_formal_parameter 0x05
-
-#define DW_AT_sibling           0x01
-#define DW_AT_location          0x02
-#define DW_AT_name              0x03
-#define DW_AT_low_pc            0x11
-#define DW_AT_high_pc           0x12
-
-#define DWARF_FORM_addr            0x01
-#define DWARF_FORM_string          0x08
-#define DWARF_FORM_data1           0x0b
-#define DWARF_FORM_data2           0x05
-#define DWARF_FORM_data4           0x06
-#define DWARF_FORM_data8           0x07
-#define DWARF_FORM_strp            0x0e
-#define DWARF_FORM_ref4            0x13
-#define DWARF_FORM_flag_present    0x19
-#define DWARF_FORM_line_strp       0x1f
-#define DWARF_FORM_exprloc         0x1e
-#define DWARF_FORM_implicit_const  0x21
-#define DWARF_FORM_sec_offset      0x17
-#define DWARF_FORM_block1          0x18
-
-#define DW_OP_addr              0x03
-#define DW_OP_fbreg             0x91
-
-#define MAX_ABBREVS 64
-
 extern int dwarf_addr_size;
 
-uint64_t read_uleb128(const uint8_t *data, size_t len, size_t *off);
-int64_t read_sleb128(const uint8_t *data, size_t len, size_t *off);
 unsigned long to_debug_addr(unsigned long addr);
 unsigned long to_runtime_addr(unsigned long addr);
 void trim_line(char *s);
@@ -268,6 +218,7 @@ void show_line_table(const char *file_filter);
 int lookup_next_line(const char *file, int line, int *next_line,
                      unsigned long *addr);
 var_entry_t *lookup_var(const char *name, unsigned long rip);
+int variable_in_scope(const var_entry_t *variable, unsigned long runtime_pc);
 int get_cached_type(uint32_t off, type_info_t *out);
 void resolve_type_alias(type_info_t *ti, uint32_t *orig_off);
 uint32_t lookup_pointer_type(uint32_t ref_off);
@@ -308,7 +259,7 @@ void breakpoint_command(const char *operation, const char *args);
 void examine_command(const char *args);
 void print_watch_value(const char *label, unsigned long value, uint32_t type_off);
 
-void load_symbols(char *path);
+int load_symbols(char *path);
 void show_symbols(void);
 int lookup_symbol(const char *name, unsigned long *addr);
 const symbol_t *lookup_symbol_entry(const char *name);

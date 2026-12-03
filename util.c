@@ -1,39 +1,5 @@
 #include "dbg.h"
 
-uint64_t read_uleb128(const uint8_t *data, size_t len, size_t *off)
-{
-    uint64_t result = 0;
-    unsigned int shift = 0;
-
-    while (*off < len) {
-        uint8_t byte = data[(*off)++];
-        result |= (uint64_t)(byte & 0x7f) << shift;
-        if ((byte & 0x80) == 0)
-            return result;
-        shift += 7;
-    }
-
-    return result;
-}
-
-int64_t read_sleb128(const uint8_t *data, size_t len, size_t *off)
-{
-    uint64_t result = 0;
-    unsigned int shift = 0;
-
-    while (*off < len) {
-        uint8_t byte = data[(*off)++];
-        result |= (uint64_t)(byte & 0x7f) << shift;
-        if ((byte & 0x80) == 0) {
-            if (shift < 64 && (byte & 0x40))
-                result |= -(1ULL << (shift + 7));
-            return (int64_t)result;
-        }
-        shift += 7;
-    }
-
-    return 0;
-}
 int parse_on_off(const char *name, int *value)
 {
     if (!strcmp(name, "on") || !strcmp(name, "1") || !strcmp(name, "yes")) {

@@ -1,7 +1,14 @@
 CC=gcc
 CFLAGS=-Wall -g
+PKG_CONFIG ?= pkg-config
 
-CORE_SRCS=dbg_globals.c util.c memory.c dwarf.c expr.c sym.c exec.c ui.c heap.c
+ifeq ($(shell $(PKG_CONFIG) --exists 'libelf >= 0.171' 'libdw >= 0.171' && echo yes),)
+  $(error elfutils development libraries are required: install libelf-dev libdw-dev pkg-config)
+endif
+CPPFLAGS += $(shell $(PKG_CONFIG) --cflags libelf libdw)
+LDLIBS += $(shell $(PKG_CONFIG) --libs libdw libelf)
+
+CORE_SRCS=dbg_globals.c util.c memory.c elf_image.c dwarf.c expr.c sym.c exec.c ui.c heap.c
 
 HAVE_BISON:=$(shell command -v bison 2>/dev/null)
 HAVE_FLEX:=$(shell command -v flex 2>/dev/null)
@@ -19,11 +26,12 @@ OBJS=$(SRCS:.c=.o)
 all: tdb target leak_target thread_target fork_target
 
 $(OBJS): dbg.h heap.h
+elf_image.o sym.o dwarf.o: elf_image.h
 cmd.o cmd_bison.o cmd_parser.o cmd_lexer.o ui.o: cmd.h
 expr_ast.o expr_parse.o expr_eval_ast.o expr_parser.o expr_lexer.o: expr_ast.h expr_bison.h
 
 tdb: $(OBJS)
-	$(CC) $(CFLAGS) $(OBJS) -o tdb
+	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) $(LDLIBS) -o tdb
 
 target: target.c
 	$(CC) -g target.c -o target

@@ -15,7 +15,7 @@ ELF/DWARF 付きの C 実行ファイルです。
 - C風の式評価と代入。変数、`$`付きレジスタ、`*`、`&`、配列添字、`.`/`->`、算術・比較・論理・ビット演算に対応
 - 10進、16進、8進、2進、char、文字列、ポインタなどの表示形式、および pretty/array/elements/output-radix 等の表示設定
 - 汎用レジスタ、セグメント、フラグ、x87、SSE レジスタの表示。対応するレジスタへの `set` も可能
-- ELF シンボルテーブル、PIE のロードベース、DWARF の型・変数・行番号テーブルを自前解析（libdwarf等は不使用）
+- libelf/GElf によるELFシンボル・PLT、libdwによるDWARF型・変数・行番号の読み込み、PIEロードベース変換
 - `list` によるソース表示、`dis` による `objdump` 連携の逆アセンブル、`regs`/`tb`/`syms`/`x` による状態確認
 - `PTRACE_O_TRACECLONE` によるスレッド追跡と、`PTRACE_O_TRACEFORK`/`TRACEVFORK` による子プロセス追跡。オールストップ、`threads`/`thread`、`lock`/`unlock` に対応
 - `malloc`/`free`/`calloc`/`realloc` のブレークポイント型フックによるヒープ追跡とリーク表示
@@ -26,24 +26,28 @@ ELF/DWARF 付きの C 実行ファイルです。
 - `dbg.h`, `dbg_globals.c`: 共通型、固定上限、グローバルなデバッガ状態
 - `exec.c`: 対象起動、ptrace wait/continue、スレッド/プロセス管理、ブレークポイント、ウォッチポイント、step制御
 - `memory.c`: 対象メモリの読み書き
-- `sym.c`: ELFシンボル、PIEロードベース、アドレス変換
-- `dwarf.c`: DWARF abbrev/info、型、変数、行番号テーブルの解析と検索
+- `elf_image.c`, `elf_image.h`: libelfハンドルとファイルの取得・解放
+- `sym.c`: libelf/GElfによるELFシンボル・PLT、PIEロードベース、アドレス変換
+- `dwarf.c`: libdwによる複数CUのDIE・型・変数・行番号の取得と検索。ハンドルは次のrunまたは終了まで保持
 - `expr.c`: 式評価、値の整形、`print`/`set`/`show locals` 等。Bison版では `expr_eval_ast.c` が評価本体
 - `expr_ast.c`, `expr_parse.c`, `expr_parser.y`, `expr_lexer.l`: 式ASTと任意生成パーサ
 - `cmd.c`, `cmd_bison.c`, `cmd_parser.y`, `cmd_lexer.l`: コマンド解析。Bison/Flexが無い場合は `cmd.c` にフォールバック
 - `heap.c`, `heap.h`: ヒープフック、確保履歴、リーク検出
 - `ui.c`: REPL、コマンドディスパッチ、ソース/逆アセンブル/レジスタ/バックトレース表示
-- `util.c`: ULEB/SLEB、ファイル名、アドレス変換などの共通処理
+- `util.c`: ファイル名、アドレス変換などの共通処理
 - `target.c`, `leak_target.c`, `thread_target.c`, `fork_target.c`: 手動確認用デバッグ対象
 - `tests/`: Python標準ライブラリの対話テスト。`tests/fixtures/` は上限・argv・条件・メモリ表示の検証用
 
 ## ビルドとテスト
 
+elfutils 0.171以上のlibelf/libdw開発パッケージとpkg-configが必須です。
+Ubuntu: `sudo apt-get install libelf-dev libdw-dev pkg-config`。検証環境は0.190。
+
 ```sh
 make
 python3 tests/run.py
 python3 tests/run.py 08a 08b
-python3 tests/run.py 14 15
+python3 tests/run.py 14 15 16
 MAKEFLAGS='HAVE_BISON= HAVE_FLEX=' python3 tests/run.py
 make -B  # 構成切替後は通常構成へ戻す
 make clean
@@ -58,6 +62,8 @@ make clean
 `-pthread` が必要です。`dis` の表示には実行時に `objdump` が必要です。
 テストランナーは最初に `make -B` を実行します。2026-12-04のコード
 `a75a202` の検証では、両構成ともsetupを含む全205件が成功しました。
+elfutils移行ではセクション16を追加し、生成パーサ・手書きパーサ両構成で
+全221件（setupを含む）が成功しています。
 `.o` はGit追跡対象外です。生成パーサとビルド済みバイナリはコミット対象を
 明示して除外し、ユーザーの生成物を無断で削除・復元しないでください。
 
@@ -93,6 +99,7 @@ make clean
 ## 既知の制約
 
 - 対応環境は Linux x86-64 のみ。リモートデバッグは未対応。
-- DWARF/ELFの対応範囲は実装済みの形式に限られ、任意の最適化済みバイナリで完全な変数位置追跡を保証しません。
+- libdwが形式を解釈しても、値評価の位置式は単独のDW_OP_fbreg／DW_OP_addrのみ。rbp+16をフレーム基準にするため-O0・フレームポインタが必要です。
+- 1次元配列のみ。ビットフィールド、位置リスト、分離デバッグ・別ファイルの型参照、CFI巻き戻しは未対応。実DIEオフセットは0xf0000000未満、型キャッシュ128件です。
 - 固定長配列による上限があり、大規模なシンボル、型メンバ、ヒープ記録は切り捨てられます。
 - ヒープフックは対象プログラムのシンボル/PLT解決に依存します。

@@ -2,8 +2,7 @@
 Test harness for tdb, driven interactively over a real pseudo-terminal
 (so tdb's stdio is line-buffered exactly like a real terminal session,
 without needing external tools like `stdbuf`). Standard library only -
-no third-party dependencies, matching the project's own zero-dependency
-policy for the debugger itself.
+no third-party Python dependencies. The debugger links libelf and libdw.
 
 Each test module under tests/ implements one section of
 docs/04_テスト仕様書.md as a sequential scenario (mirroring the spec's
