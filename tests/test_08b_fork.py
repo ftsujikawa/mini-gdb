@@ -211,9 +211,15 @@ def _t89b():
     for i in range(STABILITY_REPEATS):
         s = Session()
         try:
-            s.cmd("run fork_target")
+            started = s.cmd("run fork_target")
+            parent_pid = extract(started, r"process started pid=(\d+)", label="T-89b")
             s.cmd("b worker")
             s.cmd("c")
+            # Leave the child at a deferred breakpoint, then select the
+            # parent. Continue must step the child, not the selected tid.
+            parent_id = _thread_id_for_pid(s.cmd("threads"), parent_pid)
+            check(parent_id is not None, "T-89b: parent must remain tracked")
+            s.cmd("thread " + parent_id)
             s.cmd("del 1")
             out = _run_until(s, "all children done", max_iters=12)
             check_contains(out, "process exited", "T-89b (iteration %d)" % i)

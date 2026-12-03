@@ -30,6 +30,7 @@ static pid_t locked_tid = 0;
  * if the breakpoint was deleted in the meantime we still do the single-step
  * but skip the re-arm. */
 static unsigned long pending_bp_rearm_addr = 0;
+static pid_t pending_bp_rearm_tid = 0;
 
 static int wait_for_exec(pid_t pid)
 {
@@ -1647,6 +1648,13 @@ static void sync_stop_other_threads(pid_t stopped_tid)
                 if (drained == tid &&
                     (WIFEXITED(drain_status) || WIFSIGNALED(drain_status)))
                     remove_thread(tid);
+                else if (drained == tid && WIFSTOPPED(drain_status) &&
+                         WSTOPSIG(drain_status) == SIGTRAP &&
+                         ((drain_status >> 16) & 0xffff) == 0)
+                    /* The queued SIGSTOP can lose the race to INT3.
+                     * Do not resume from RIP=breakpoint+1, which would
+                     * skip the first byte of the original instruction. */
+                    step_over_if_pending_breakpoint(tid);
                 /* Otherwise the thread is stopped again (whether the
                  * drained event was the queued SIGSTOP or something
                  * else) - leave it as-is; best effort. */
@@ -1667,19 +1675,44 @@ void continue_execution()
      * set between the two `c` calls can observe the assignment correctly. */
     if (pending_bp_rearm_addr != 0) {
         unsigned long bp_addr = pending_bp_rearm_addr;
+        pid_t step_tid = pending_bp_rearm_tid;
         pending_bp_rearm_addr = 0;
 
-        if (ptrace(PTRACE_SINGLESTEP, dbg.current_tid, 0, 0) != -1) {
+        /* The user may have selected another fork child at the prompt.
+         * Step the original owner, and absorb queued SIGSTOPs before
+         * rearming INT3: a signal stop need not execute an instruction. */
+        for (;;) {
+            struct user_regs_struct before;
+            if (ptrace(PTRACE_GETREGS, step_tid, 0, &before) == -1)
+                break;
+            if (before.rip != bp_addr) {
+                breakpoint_t *live_bp = find_breakpoint(bp_addr);
+                if (live_bp)
+                    enable_breakpoint_tid(step_tid, live_bp);
+                break;
+            }
+            if (ptrace(PTRACE_SINGLESTEP, step_tid, 0, 0) == -1)
+                break;
             int ss_status;
-            if (waitpid(dbg.current_tid, &ss_status, __WALL) > 0) {
+            pid_t waited;
+            do {
+                waited = waitpid(step_tid, &ss_status, __WALL);
+            } while (waited == -1 && errno == EINTR);
+            if (waited > 0) {
+                struct user_regs_struct after;
+                if (WIFSTOPPED(ss_status) &&
+                    WSTOPSIG(ss_status) == SIGSTOP &&
+                    ptrace(PTRACE_GETREGS, step_tid, 0, &after) == 0 &&
+                    after.rip == bp_addr)
+                    continue;
                 /* Re-arm only if the breakpoint still exists (it may have
                  * been deleted while the process was stopped). */
                 breakpoint_t *live_bp = find_breakpoint(bp_addr);
                 if (live_bp)
-                    enable_breakpoint_tid(dbg.current_tid, live_bp);
+                    enable_breakpoint_tid(step_tid, live_bp);
 
                 if (WIFEXITED(ss_status) || WIFSIGNALED(ss_status)) {
-                    remove_thread(dbg.current_tid);
+                    remove_thread(step_tid);
                     if (thread_count == 0) {
                         printf("[+] process exited\n");
                         dbg.running = 0;
@@ -1689,14 +1722,15 @@ void continue_execution()
 
                 if (WIFSTOPPED(ss_status)) {
                     struct user_regs_struct regs;
-                    ptrace(PTRACE_GETREGS, dbg.current_tid, 0, &regs);
-                    int wp_status = check_watchpoints(dbg.current_tid, &regs);
+                    ptrace(PTRACE_GETREGS, step_tid, 0, &regs);
+                    int wp_status = check_watchpoints(step_tid, &regs);
                     if (wp_status == 1) {
-                        sync_stop_other_threads(dbg.current_tid);
+                        sync_stop_other_threads(step_tid);
                         return;
                     }
                 }
             }
+            break;
         }
         /* Step-over done (no watchpoint fired); fall through to normal
          * resume below. */
@@ -1949,6 +1983,7 @@ void continue_execution()
             if (restore_breakpoint_tid(tid, bp) == 0)
                 rewind_rip(tid, bp->addr);
             pending_bp_rearm_addr = bp->addr;
+            pending_bp_rearm_tid = tid;
 
             return;
         }

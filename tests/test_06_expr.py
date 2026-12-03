@@ -85,6 +85,13 @@ def _t26(s):
 def _t27(s):
     out = s.cmd("p x + y")
     check_contains(out, "x + y = 30", "T-27")
+    # Reuse the evaluator after an address expression: integer rvalues
+    # must not inherit its pointer type and switch to hexadecimal.
+    s.cmd("p &x")
+    out = s.cmd("p 30")
+    check_contains(out, "30 = 30", "T-27 (integer literal after address)")
+    out = s.cmd("p x + y")
+    check_contains(out, "x + y = 30", "T-27 (sum after address)")
 
 
 def _t28(s):

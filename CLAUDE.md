@@ -1,0 +1,85 @@
+# tdb (mini-gdb) 開発ガイド
+
+このリポジトリは、Linux x86-64 上で動作する学習・検証用のミニマルな
+ソースレベルデバッガ `tdb` です。デバッグ対象は主に `gcc -g` で生成した
+ELF/DWARF 付きの C 実行ファイルです。
+
+## 現在の機能
+
+- `ptrace(2)` を使った `run`、継続、命令/ソース行ステップ、step over、関数からの復帰、`kill`
+- INT3 ソフトウェアブレークポイント。アドレス、シンボル、`file:line` で指定でき、最大32個
+- x86 の DR0--DR3 を使うハードウェアウォッチポイント。書き込み監視、読み書き監視（`watch /r`）、1/2/4/8バイト指定に対応し、最大4個
+- C風の式評価と代入。変数、`$`付きレジスタ、`*`、`&`、配列添字、`.`/`->`、算術・比較・論理・ビット演算に対応
+- 10進、16進、8進、2進、char、文字列、ポインタなどの表示形式、および pretty/array/elements/output-radix 等の表示設定
+- 汎用レジスタ、セグメント、フラグ、x87、SSE レジスタの表示。対応するレジスタへの `set` も可能
+- ELF シンボルテーブル、PIE のロードベース、DWARF の型・変数・行番号テーブルを自前解析（libdwarf等は不使用）
+- `list` によるソース表示、`dis` による `objdump` 連携の逆アセンブル、`regs`/`tb`/`syms`/`x` による状態確認
+- `PTRACE_O_TRACECLONE` によるスレッド追跡と、`PTRACE_O_TRACEFORK`/`TRACEVFORK` による子プロセス追跡。オールストップ、`threads`/`thread`、`lock`/`unlock` に対応
+- `malloc`/`free`/`calloc`/`realloc` のブレークポイント型フックによるヒープ追跡とリーク表示
+- Ctrl+C の SIGINT 転送、エラー時も継続する REPL
+
+## 構成
+
+- `dbg.h`, `dbg_globals.c`: 共通型、固定上限、グローバルなデバッガ状態
+- `exec.c`: 対象起動、ptrace wait/continue、スレッド/プロセス管理、ブレークポイント、ウォッチポイント、step制御
+- `memory.c`: 対象メモリの読み書き
+- `sym.c`: ELFシンボル、PIEロードベース、アドレス変換
+- `dwarf.c`: DWARF abbrev/info、型、変数、行番号テーブルの解析と検索
+- `expr.c`: 式評価、値の整形、`print`/`set`/`show locals` 等。Bison版では `expr_eval_ast.c` が評価本体
+- `expr_ast.c`, `expr_parse.c`, `expr_parser.y`, `expr_lexer.l`: 式ASTと任意生成パーサ
+- `cmd.c`, `cmd_bison.c`, `cmd_parser.y`, `cmd_lexer.l`: コマンド解析。Bison/Flexが無い場合は `cmd.c` にフォールバック
+- `heap.c`, `heap.h`: ヒープフック、確保履歴、リーク検出
+- `ui.c`: REPL、コマンドディスパッチ、ソース/逆アセンブル/レジスタ/バックトレース表示
+- `util.c`: ULEB/SLEB、ファイル名、アドレス変換などの共通処理
+- `target.c`, `leak_target.c`, `thread_target.c`, `fork_target.c`: 手動確認用デバッグ対象
+- `tests/`: Python標準ライブラリだけで動く対話テスト。`tests/fixtures/` は上限テスト用
+
+## ビルドとテスト
+
+```sh
+make
+python3 tests/run.py
+python3 tests/run.py 08a 08b
+make clean
+```
+
+`bison` と `flex` が両方見つかる場合、Makefile は生成ソースをビルドし、
+見つからない場合は手書きの `cmd.c` と `expr.c` のパーサを使います。生成物
+（`cmd_parser.c`、`cmd_lexer.c`、`expr_parser.c` 等）はソース管理対象ではなく、
+`make clean` で削除されます。
+
+デバッグ対象は通常 `gcc -g` でビルドしてください。スレッド対象には
+`-pthread` が必要です。`dis` の表示には実行時に `objdump` が必要です。
+
+## コマンドの入口
+
+コマンド入力は `ui.c:handle()` から各サブシステムへ振り分けられます。
+代表的な操作は `run`, `b`/`break`, `c`, `si`, `s`, `n`, `up`, `p`/`print`,
+`set`, `watch`, `threads`, `thread`, `lock`, `unlock`, `regs`, `tb`, `syms`,
+`x`, `list`, `dis`, `dbg`, `lines`, `show`, `kill`, `q` です。完全な仕様は
+`README.md` と `docs/01_要件定義書.md`--`docs/04_テスト仕様書.md`を参照してください。
+
+## 実装上の重要事項
+
+- アドレスは、ELF/DWARF内のデバッグアドレスと実行時アドレスを `to_debug_addr()` / `to_runtime_addr()` で変換します。PIE対応コードを変更する場合はこの境界を壊さないでください。
+- `dbg.current_tid` は現在選択中のスレッドです。`dbg.pid` は `run` で起動した元プロセスのPIDであり、fork後の操作では対象TIDと所属TGIDを区別する必要があります。
+- ブレークポイント命中時は元命令を復元してRIPを戻します。次の継続時にstep overして再アームするため、削除やウォッチポイント設定との順序に注意してください。
+- スレッド/プロセス停止時はオールストップを維持します。scheduler lock中は指定TIDだけを再開し、対象終了時にロックを解除して他を再開します。
+- heap-traceはメインプロセス/メインスレッドを前提とした実装で、マルチスレッドからのallocator呼び出しは完全対応ではありません。
+- `fork`/`vfork` の子が後で `execve` して別の実行ファイルになるケースは追跡対象外です。
+- 固定上限は `dbg.h` と `heap.c` に定義されています。主なものはスレッド/プロセス64、ブレークポイント32、ウォッチポイント4、シンボル1024、変数256、行エントリ4096、ヒープ記録4096です。上限超過時はエラーまたは記録打ち切りになります。
+
+## 変更時の進め方
+
+1. 仕様変更なら、まず `docs/01_要件定義書.md` と関連する設計・テスト仕様を確認する。
+2. 状態管理を追加する場合は `dbg.h` の構造体・上限・グローバル状態との整合性を確認する。
+3. ptrace操作を変更した場合は、単一プロセス、スレッド、fork、ブレークポイント命中後の再開をそれぞれ確認する。
+4. 式/DWARFを変更した場合は `target` と `tests/fixtures/` を使い、通常型、構造体、配列、ポインタ、PIEを確認する。
+5. `make` と関連テストを実行し、REPLの出力文言を変更した場合はテストの期待値も更新する。
+
+## 既知の制約
+
+- 対応環境は Linux x86-64 のみ。リモートデバッグは未対応。
+- DWARF/ELFの対応範囲は実装済みの形式に限られ、任意の最適化済みバイナリで完全な変数位置追跡を保証しません。
+- 固定長配列による上限があり、大規模なシンボル、型メンバ、ヒープ記録は切り捨てられます。
+- ヒープフックは対象プログラムのシンボル/PLT解決に依存します。
