@@ -4,6 +4,17 @@ Linux x86-64向けの、学習・検証用ミニマルソースレベルデバ�
 `ptrace(2)`によるプロセス制御と、elfutils の `libelf`／`libdw` による
 ELFシンボル・DWARFデバッグ情報（行番号・変数・型）の読み込みを実装しています。
 
+## ライセンス
+
+本プロジェクトの独自ソースコード、ドキュメント、パッケージ作成処理は
+[MIT License](LICENSE) で公開します。著作権表示は
+`Copyright (c) 2026 Fumihito TSUJIKAWA` です。
+利用・改変・再配布時はライセンス本文と著作権表示を保持してください。
+
+libelf／libdwにはLGPL-3.0-or-laterの条件が適用されます。
+生成パーサ等を含む第三者の条件は
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) と [licenses/](licenses/) を参照してください。
+
 ## 主な機能
 
 - ブレークポイント（アドレス/シンボル名/`file:line`指定）、ステップ実行
@@ -93,6 +104,49 @@ gcc -g -O0 -fno-omit-frame-pointer program.c -o program
 `make -B` で再ビルドしてください。生成パーサの `.c`/`.h` は生成物です。
 
 ## 使い方
+
+### Debianパッケージでのインストール
+
+Ubuntu 24.04 amd64向けのパッケージをローカルで作成できます。
+ビルドには前述の開発パッケージに加え、`dpkg-dev` が必要です。
+
+```sh
+sudo apt-get install -y dpkg-dev
+python3 packaging/build_deb.py --version 0.1.0-1
+sudo apt install ./dist/mini-gdb_0.1.0-1_amd64.deb
+tdb
+```
+
+作成スクリプトは一時ディレクトリにソースをコピーして再ビルドします。
+既存のバイナリ・オブジェクト・生成パーサは再利用しません。
+出力は `dist/`、実行ファイルは `/usr/bin/tdb`、文書は
+`/usr/share/doc/mini-gdb/` に配置します。バージョン指定は
+`python3 packaging/build_deb.py --version 0.1.0-1` のように行います。
+
+共有ライブラリの実行時依存は `dpkg-shlibdeps` で実バイナリから自動算出します。
+検出できないライブラリがある場合は作成を中止します。Ubuntu 24.04での依存は
+`libc6 (>= 2.34)`、`libdw1t64 (>= 0.171)`、`libelf1t64 (>= 0.142)` と
+`binutils` です。圧縮ライブラリ等の間接依存はAPTが各ライブラリの依存に従って解決します。
+インストール先に `libelf-dev`／`libdw-dev`、gcc、Bison/Flexは不要です。
+ビルド時の最低バージョンと、使用シンボルから計算する実行時の最低バージョンは異なります。
+
+`sudo dpkg -i` のみでは依存パッケージを取得できないため、`sudo apt install ./...deb`
+を使用してください。他のDebian／Ubuntuリリースでは、その環境でパッケージを
+再作成してください。パッケージ名やglibc等の互換性を考慮し、他リリースでの動作は保証しません。
+
+```sh
+dpkg-deb -f dist/mini-gdb_0.1.0-1_amd64.deb Package Version Architecture Depends
+apt-get -s install ./dist/mini-gdb_0.1.0-1_amd64.deb  # インストール前の依存解決確認
+sudo apt remove mini-gdb
+```
+
+既存の `/usr/bin/tdb` がある環境では、ファイルの競合を事前に確認してください。
+本体のMITライセンス、第三者ライセンスの告知と原文をパッケージに同梱します。
+インストール後は `/usr/share/doc/mini-gdb/` の `LICENSE`、`copyright`、
+`THIRD_PARTY_NOTICES.md`、`licenses/` で確認できます。
+依存関係の算出方法は [Debianのdpkg-shlibdepsマニュアル](https://manpages.debian.org/bookworm/dpkg-dev/dpkg-shlibdeps.1.en.html) を参照してください。
+
+### 対話操作
 
 ```sh
 ./tdb

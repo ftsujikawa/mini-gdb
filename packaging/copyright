@@ -1,0 +1,41 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: mini-gdb
+Source: https://github.com/ftsujikawa/mini-gdb
+Comment: mini-gdb's original source, documentation and packaging are MIT licensed.
+ Third-party components retain their own license terms. See
+ THIRD_PARTY_NOTICES.md and licenses/ in /usr/share/doc/mini-gdb/.
+
+Files: *
+Copyright: 2026 Fumihito TSUJIKAWA
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+Files: cmd_parser.c cmd_parser.h expr_parser.c expr_parser.h
+Copyright: 1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation, Inc.
+License: GPL-3+ with Bison-exception-2.2
+Comment: Optional generated Bison parser skeletons. The special exception
+ permits this application to be distributed under MIT. The generator and
+ system libelf/libdw libraries are not bundled in the binary package.
+
+License: GPL-3+ with Bison-exception-2.2
+ Bison skeleton code is licensed under GPL version 3 or later with the
+ special exception reproduced in licenses/Bison-exception.txt.
+ The full GPL version 3 text is included in licenses/GPL-3.0.txt.
+ On Debian systems it is also available in
+ /usr/share/common-licenses/GPL-3.

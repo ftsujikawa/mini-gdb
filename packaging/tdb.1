@@ -1,0 +1,42 @@
+.TH TDB 1 "2026-12-04" "mini-gdb" "User Commands"
+.SH NAME
+tdb \- minimal source-level debugger for Linux x86-64
+.SH SYNOPSIS
+.B tdb
+.SH DESCRIPTION
+tdb provides an interactive ptrace debugger using libelf and libdw.
+Build debug targets with -g -O0 -fno-omit-frame-pointer.
+.SH COMMANDS
+.TP
+.B run PROGRAM [ARGS...]
+Start a program. Quoted arguments and empty arguments are supported.
+.TP
+.B break LOCATION [if EXPR]
+Set a breakpoint at a symbol, address, or file:line location.
+.TP
+.B c
+Continue execution.
+.TP
+.B s, si, n, up
+Step a source line, step an instruction, step over, or run until return.
+.TP
+.B p EXPR
+Evaluate an expression in the stopped context.
+.TP
+.B help
+List supported commands.
+.TP
+.B kill
+Terminate the target before leaving the debugger.
+.TP
+.B q
+Exit the debugger.
+.SH FILES
+.I /usr/share/doc/mini-gdb/README.md
+and the accompanying requirements, design and test specifications.
+.SH LIMITATIONS
+Only Linux x86-64 is supported. Optimized variable locations and CFI stack
+unwinding are not implemented. System ptrace policy applies.
+.SH SEE ALSO
+.BR ptrace (2),
+.BR objdump (1)

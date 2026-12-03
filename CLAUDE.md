@@ -4,6 +4,13 @@
 ソースレベルデバッガ `tdb` です。デバッグ対象は主に `gcc -g` で生成した
 ELF/DWARF 付きの C 実行ファイルです。
 
+## ライセンス管理
+
+- 独自コード・ドキュメント・パッケージ作成処理はMIT。ルートの `LICENSE` が原文です。
+- 著作権表示は `Copyright (c) 2026 Fumihito TSUJIKAWA`。
+- libelf/libdwと生成パーサの条件は `THIRD_PARTY_NOTICES.md` と `licenses/` に保存します。第三者コードの表示はMITへ書き換えないでください。
+- `.deb` には `LICENSE`、`packaging/copyright`、第三者告知・原文を同梱します。依存ライブラリや生成ツールを更新した場合は告知も確認してください。
+
 ## 現在の機能
 
 - `ptrace(2)` を使った `run`、継続、命令/ソース行ステップ、step over、関数からの復帰、`kill`
