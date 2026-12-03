@@ -1820,6 +1820,14 @@ static int expr_to_ulong_any(const c_expr_t *node, unsigned long *out)
 #endif
 }
 
+int evaluate_scalar(const char *expr, unsigned long rip, unsigned long *value)
+{
+    c_expr_t result = {0};
+    if (eval_expression_any(expr, rip, &result) != 0)
+        return -1;
+    return expr_to_ulong_any(&result, value);
+}
+
 #ifndef HAVE_EXPR_BISON
 static int eval_lvalue(const char *expr,
                        unsigned long rip,

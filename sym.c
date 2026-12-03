@@ -43,7 +43,7 @@ int update_load_base(void)
         char path[512] = {0};
 
         int n = sscanf(line,
-                       "%lx-%lx %4s %lx %*s %*s %511s",
+                       "%lx-%lx %4s %lx %*s %*s %511[^\n]",
                        &start, &end, perms, &offset, path);
 
         if (n < 4)

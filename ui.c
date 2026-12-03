@@ -525,7 +525,7 @@ void show_backtrace(void)
 void show_help(void)
 {
     printf("Commands:\n");
-    printf("  run <program>              start debugging a program\n");
+    printf("  run <program> [args...]    start program (quotes/backslash supported)\n");
     printf("  c                          continue execution\n");
     printf("  s                          step one source line\n");
     printf("  si                         step one instruction\n");
@@ -537,6 +537,10 @@ void show_help(void)
     printf("  lock <tid>                 run only tid on `c`/`s`/`si`/`n`/`up`; others stay stopped\n");
     printf("  unlock                     let `c`/`s`/`si`/`n`/`up` resume all threads again\n");
     printf("  b|break <loc>              set breakpoint (addr, symbol, file:line)\n");
+    printf("  tbreak <loc>               breakpoint deleted after first stop\n");
+    printf("  condition <num> [expr]     set condition, or clear if omitted\n");
+    printf("  enable|disable <num>       enable/disable a breakpoint\n");
+    printf("  ignore <num> <count>       skip the next count breakpoint hits\n");
     printf("  watch [/r] [/N] <expr>     hw watchpoint; /r=read+write, /N=size(1,2,4,8)\n");
     printf("  del|delete <num>           delete breakpoint by number\n");
     printf("  del|delete w<num>          delete watchpoint by number\n");
@@ -556,7 +560,7 @@ void show_help(void)
     printf("  tb                         show backtrace\n");
     printf("  regs                       show registers (gpr, x87, SSE/XMM)\n");
     printf("  syms                       show symbols\n");
-    printf("  x <addr>                   examine memory\n");
+    printf("  x[/count fmt size] <expr>  memory; fmt=x/d/u/o/t/c, size=b/h/w/g\n");
     printf("  help                       show this help\n");
     printf("  q                          quit\n");
     printf("  Ctrl+C                     interrupt running program\n");
@@ -656,7 +660,18 @@ void handle(char *line)
     case CMD_DIS:
         disassemble_command(cmd.arg ? cmd.arg : "");
         break;
+    case CMD_CONDITION:
+    case CMD_ENABLE:
+    case CMD_DISABLE:
+    case CMD_IGNORE:
+        breakpoint_command(cmd.kind == CMD_CONDITION ? "condition" :
+                           cmd.kind == CMD_ENABLE ? "enable" :
+                           cmd.kind == CMD_DISABLE ? "disable" : "ignore",
+                           cmd.arg ? cmd.arg : "");
+        break;
+    case CMD_TBREAK:
     case CMD_BREAK: {
+        int old_count = bp_count;
         /* Keep original behavior/errors by reusing old parsing code paths. */
         char buf[256];
         strncpy(buf, cmd.arg ? cmd.arg : "", sizeof(buf) - 1);
@@ -689,6 +704,8 @@ void handle(char *line)
             if (*line_end == '\0' && line_num > 0) {
                 if (lookup_line_addr(file, (int)line_num, &addr) == 0) {
                     set_breakpoint(addr);
+                    if (cmd.kind == CMD_TBREAK && bp_count > old_count)
+                        breakpoints[bp_count - 1].temporary = 1;
                 } else {
                     printf("no line info for %s:%ld\n", file, line_num);
                 }
@@ -716,6 +733,8 @@ void handle(char *line)
 
             set_breakpoint(addr);
         }
+        if (cmd.kind == CMD_TBREAK && bp_count > old_count)
+            breakpoints[bp_count - 1].temporary = 1;
         break;
     }
     case CMD_DEL: {
@@ -756,24 +775,7 @@ void handle(char *line)
         break;
     }
     case CMD_X: {
-        unsigned long addr;
-        char buf[256];
-
-        strncpy(buf, cmd.arg ? cmd.arg : "", sizeof(buf) - 1);
-        buf[sizeof(buf) - 1] = '\0';
-        trim_line(buf);
-
-        if (buf[0] == '\0') {
-            printf("usage: x <addr>\n");
-            break;
-        }
-
-        if (sscanf(buf, "%lx", &addr) != 1) {
-            printf("usage: x <addr>\n");
-            break;
-        }
-
-        examine_memory(addr);
+        examine_command(cmd.arg ? cmd.arg : "");
         break;
     }
     case CMD_PRINT:

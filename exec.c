@@ -73,8 +73,69 @@ static int wait_for_exec(pid_t pid)
     return -1;
 }
 
-void run_target(char *program)
+#define MAX_RUN_ARGS 64
+
+/* Split without invoking a shell: quotes and backslash preserve spaces,
+ * but substitutions, globbing and redirections are never evaluated. */
+static int split_run_args(char *input, char **argv)
 {
+    char *read = input, *write = input;
+    int argc = 0;
+    while (*read) {
+        while (isspace((unsigned char)*read))
+            read++;
+        if (!*read)
+            break;
+        if (argc == MAX_RUN_ARGS) {
+            printf("too many run arguments (max %d including program)\n", MAX_RUN_ARGS);
+            return -1;
+        }
+        argv[argc++] = write;
+        int quote = 0;
+        while (*read && (quote || !isspace((unsigned char)*read))) {
+            int c = (unsigned char)*read++;
+            if (c == '\\' && quote != '\'') {
+                if (!*read) {
+                    printf("incomplete escape in run arguments\n");
+                    return -1;
+                }
+                *write++ = *read++;
+            } else if ((c == '\'' || c == '"') && (!quote || quote == c)) {
+                quote = quote ? 0 : c;
+            } else {
+                *write++ = (char)c;
+            }
+        }
+        if (quote) {
+            printf("unclosed quote in run arguments\n");
+            return -1;
+        }
+        /* Consume whitespace before writing NUL (read may equal write). */
+        while (isspace((unsigned char)*read))
+            read++;
+        *write++ = '\0';
+    }
+    argv[argc] = NULL;
+    return argc;
+}
+
+void run_target(char *command)
+{
+    char arguments[512];
+    char *argv[MAX_RUN_ARGS + 1];
+    if (strlen(command) >= sizeof(arguments)) {
+        printf("run arguments too long\n");
+        return;
+    }
+    strcpy(arguments, command);
+    int argc = split_run_args(arguments, argv);
+    if (argc < 0)
+        return;
+    if (argc == 0 || !argv[0][0]) {
+        printf("usage: run <program> [args...]\n");
+        return;
+    }
+    char *program = argv[0];
     /* Without this, a `run` issued while a debuggee is already active
      * would just fork a second, wholly independent one on top of it:
      * dbg/threads[] gets overwritten to track only the new one, while
@@ -89,14 +150,19 @@ void run_target(char *program)
     wp_count = 0; /* hardware watchpoints don't survive across processes */
     locked_tid = 0;
     pending_bp_rearm_addr = 0;
+    bp_count = 0;
 
     pid_t pid = fork();
 
+    if (pid == -1) {
+        perror("fork");
+        return;
+    }
     if (pid == 0) {
         ptrace(PTRACE_TRACEME, 0, 0, 0);
         raise(SIGSTOP);
-        execl(program, program, NULL);
-        perror("execl");
+        execv(program, argv);
+        perror("execv");
         exit(1);
     }
 
@@ -142,6 +208,7 @@ void run_target(char *program)
     threads[0].pid = pid;
     threads[0].active = 1;
     threads[0].running = 0;
+    threads[0].pending_breakpoint = 0;
 
     heap_reset();
     if (heap_trace_enabled())
@@ -198,6 +265,7 @@ static int add_thread(pid_t tid, pid_t pid)
     threads[thread_count].pid = pid;
     threads[thread_count].active = 1;
     threads[thread_count].running = 0;
+    threads[thread_count].pending_breakpoint = 0;
     thread_count++;
     return 0;
 }
@@ -482,21 +550,24 @@ void set_breakpoint(unsigned long addr)
         return;
     }
 
-    if (find_breakpoint(addr)) {
-        printf("breakpoint already exists\n");
-        return;
+    for (int i = 0; i < bp_count; i++) {
+        if (breakpoints[i].addr == addr) {
+            printf("breakpoint already exists\n");
+            return;
+        }
     }
 
     /* read original instruction */
+    errno = 0;
     long data =
         ptrace(
             PTRACE_PEEKDATA,
-            dbg.pid,
+            dbg.current_tid,
             (void*)addr,
             0
         );
 
-    if (data == -1) {
+    if (data == -1 && errno != 0) {
         perror("ptrace peek");
         return;
     }
@@ -504,6 +575,7 @@ void set_breakpoint(unsigned long addr)
     breakpoint_t *bp =
         &breakpoints[bp_count];
 
+    memset(bp, 0, sizeof(*bp));
     bp->addr = addr;
     bp->original_data = data;
     bp->enabled = 1;
@@ -516,10 +588,10 @@ void set_breakpoint(unsigned long addr)
      * yet - skip it rather than aborting registration for every
      * other, still-alive process over one that's already gone. */
     for (int i = 0; i < thread_count; i++) {
-        if (threads[i].tid != threads[i].pid)
+        if (threads[i].pid != 0 && threads[i].tid != threads[i].pid)
             continue;
 
-        enable_breakpoint_tid(threads[i].pid, bp);
+        enable_breakpoint_tid(threads[i].tid, bp);
     }
 
     bp_count++;
@@ -567,6 +639,10 @@ void show_breakpoints(void)
             printf("%s:%d", file, line);
         }
 
+        printf(" hits=%lu ignore=%lu%s", bp->hit_count, bp->ignore_count,
+               bp->temporary ? " temporary" : "");
+        if (bp->condition[0])
+            printf(" if %s", bp->condition);
         putchar('\n');
     }
 }
@@ -579,6 +655,16 @@ breakpoint_t* find_breakpoint_by_rip(unsigned long rip)
     */
 
     return find_breakpoint(rip - 1);
+}
+
+static void cancel_queued_breakpoint(unsigned long addr)
+{
+    for (int i = 0; i < thread_count; i++) {
+        if (threads[i].pending_breakpoint == addr) {
+            rewind_rip(threads[i].tid, addr);
+            threads[i].pending_breakpoint = 0;
+        }
+    }
 }
 
 int delete_breakpoint(int num)
@@ -595,13 +681,14 @@ int delete_breakpoint(int num)
          * tracked process, not just the original one (fork children
          * each have their own copy). */
         for (int i = 0; i < thread_count; i++) {
-            if (threads[i].tid != threads[i].pid)
+            if (threads[i].pid != 0 && threads[i].tid != threads[i].pid)
                 continue;
 
-            restore_breakpoint_tid(threads[i].pid, bp);
+            restore_breakpoint_tid(threads[i].tid, bp);
         }
     }
 
+    cancel_queued_breakpoint(bp->addr);
     /* Shift remaining breakpoints down */
     for (int i = num - 1; i < bp_count - 1; i++)
         breakpoints[i] = breakpoints[i + 1];
@@ -609,6 +696,78 @@ int delete_breakpoint(int num)
     bp_count--;
     printf("Breakpoint %d deleted\n", num);
     return 0;
+}
+
+void breakpoint_command(const char *operation, const char *args)
+{
+    char input[512];
+    if (strlen(args) >= sizeof(input)) {
+        printf("breakpoint arguments too long\n");
+        return;
+    }
+    strcpy(input, args);
+    trim_line(input);
+    args = input;
+    if (!dbg.running) {
+        printf("no process\n");
+        return;
+    }
+    char *end;
+    errno = 0;
+    long num = strtol(args, &end, 10);
+    if (errno || end == args || num < 1 || num > bp_count ||
+        (*end && !isspace((unsigned char)*end))) {
+        printf("invalid breakpoint number\n");
+        return;
+    }
+    while (isspace((unsigned char)*end))
+        end++;
+    breakpoint_t *bp = &breakpoints[num - 1];
+    if (!strcmp(operation, "condition")) {
+        if (strlen(end) >= sizeof(bp->condition)) {
+            printf("condition too long\n");
+            return;
+        }
+        strcpy(bp->condition, end);
+        printf("Breakpoint %ld condition %s\n", num, *end ? "set" : "cleared");
+    } else if (!strcmp(operation, "ignore")) {
+        char *count_end;
+        errno = 0;
+        unsigned long count = strtoul(end, &count_end, 10);
+        if (errno || !isdigit((unsigned char)*end) || *count_end) {
+            printf("usage: ignore <num> <count>\n");
+            return;
+        }
+        bp->ignore_count = count;
+        printf("Breakpoint %ld ignore count set to %lu\n", num, count);
+    } else {
+        if (*end) {
+            printf("usage: %s <num>\n", operation);
+            return;
+        }
+        int enabled = !strcmp(operation, "enable");
+        if (bp->enabled != enabled) {
+            for (int i = 0; i < thread_count; i++) {
+                if (threads[i].pid != 0 && threads[i].tid != threads[i].pid)
+                    continue;
+                if (enabled) {
+                    if (bp->addr == pending_bp_rearm_addr &&
+                        (threads[i].tid == pending_bp_rearm_tid ||
+                         (threads[i].pid != 0 &&
+                          threads[i].pid == process_of_tid(pending_bp_rearm_tid))))
+                        continue;
+                    if (enable_breakpoint_tid(threads[i].tid, bp) != 0)
+                        return;
+                } else if (restore_breakpoint_tid(threads[i].tid, bp) != 0) {
+                    return;
+                }
+            }
+            bp->enabled = enabled;
+            if (!enabled)
+                cancel_queued_breakpoint(bp->addr);
+        }
+        printf("Breakpoint %ld %s\n", num, enabled ? "enabled" : "disabled");
+    }
 }
 
 /* Debug registers (DR0-DR7) are per-thread CPU state, not process-wide,
@@ -963,11 +1122,15 @@ static int check_watchpoints(pid_t tid, struct user_regs_struct *regs)
 
 int restore_breakpoint_tid(pid_t tid, breakpoint_t *bp)
 {
+    errno = 0;
+    long current = ptrace(PTRACE_PEEKDATA, tid, (void *)bp->addr, 0);
+    if (errno)
+        return -1;
     if (ptrace(
             PTRACE_POKEDATA,
             tid,
             (void*)bp->addr,
-            (void*)bp->original_data
+            (void*)((current & ~0xffL) | (bp->original_data & 0xff))
         ) == -1) {
         perror("ptrace restore breakpoint");
         return -1;
@@ -978,8 +1141,11 @@ int restore_breakpoint_tid(pid_t tid, breakpoint_t *bp)
 
 int enable_breakpoint_tid(pid_t tid, breakpoint_t *bp)
 {
-    long patched =
-        (bp->original_data & ~0xff) | 0xcc;
+    errno = 0;
+    long current = ptrace(PTRACE_PEEKDATA, tid, (void *)bp->addr, 0);
+    if (errno)
+        return -1;
+    long patched = (current & ~0xffL) | 0xcc;
 
     if (ptrace(
             PTRACE_POKEDATA,
@@ -1473,16 +1639,9 @@ void next_line(void)
     printf("next line limit reached\n");
 }
 
-/* If `tid` is currently parked right after a real breakpoint's INT3, steps
- * it over properly (restore original bytes, replay the real instruction,
- * re-arm the INT3) so it is never left sitting mid-instruction - which
- * would corrupt its execution the next time it resumes (the breakpoint
- * may since have been deleted, restoring the original bytes while this
- * tid's rip is still one byte into them). Safe to call for any tid that
- * is currently ptrace-stopped, known to us or not. Returns 1 if a
- * breakpoint was found and handled (which also consumes/retries past any
- * signal that was queued for this tid), 0 if it wasn't parked on one. */
-static int step_over_if_pending_breakpoint(pid_t tid)
+/* Preserve simultaneous INT3 stops for condition/count evaluation by the
+ * normal dispatcher. Deletion/disable rewinds queued hits before resume. */
+static int queue_pending_breakpoint(pid_t tid)
 {
     struct user_regs_struct regs;
 
@@ -1494,7 +1653,12 @@ static int step_over_if_pending_breakpoint(pid_t tid)
     if (!bp)
         return 0;
 
-    step_over_breakpoint(tid, bp);
+    /* Keep this event for the normal dispatcher. Executing it silently
+     * here would bypass its condition, ignore count and temporary flag. */
+    int index = find_thread_index(tid);
+    if (index < 0)
+        return 0;
+    threads[index].pending_breakpoint = bp->addr;
     return 1;
 }
 
@@ -1602,7 +1766,7 @@ static void sync_stop_other_threads(pid_t stopped_tid)
             add_thread(tid, 0);
 
             if (sig != SIGSTOP)
-                step_over_if_pending_breakpoint(tid);
+                queue_pending_breakpoint(tid);
 
             continue;
         }
@@ -1625,17 +1789,10 @@ static void sync_stop_other_threads(pid_t stopped_tid)
                 continue;
             }
 
-            /* This thread stopped for its own reason (e.g. it hit the
-             * same breakpoint/watchpoint at nearly the same moment as
-             * stopped_tid), not because of the SIGSTOP just sent to
-             * it. If it was parked on a breakpoint, step_over_* has
-             * already internally retried past any preemption from that
-             * queued SIGSTOP, so nothing more is needed - the thread is
-             * left properly stopped. Otherwise, the SIGSTOP is still
-             * queued and would otherwise fire as a spurious stop right
-             * after this thread is next resumed, so resume-and-reabsorb
-             * it explicitly here instead. */
-            if (!step_over_if_pending_breakpoint(tid)) {
+            /* Queue an independent INT3 for normal condition evaluation.
+             * Its pending synchronization signal is absorbed by the
+             * eventual deferred step. For other stops, drain SIGSTOP. */
+            if (!queue_pending_breakpoint(tid)) {
                 ptrace(PTRACE_CONT, tid, 0, 0);
 
                 int drain_status;
@@ -1654,7 +1811,7 @@ static void sync_stop_other_threads(pid_t stopped_tid)
                     /* The queued SIGSTOP can lose the race to INT3.
                      * Do not resume from RIP=breakpoint+1, which would
                      * skip the first byte of the original instruction. */
-                    step_over_if_pending_breakpoint(tid);
+                    queue_pending_breakpoint(tid);
                 /* Otherwise the thread is stopped again (whether the
                  * drained event was the queued SIGSTOP or something
                  * else) - leave it as-is; best effort. */
@@ -1736,6 +1893,18 @@ void continue_execution()
          * resume below. */
     }
 
+    int status;
+    pid_t tid;
+resume_threads:
+    for (int i = 0; i < thread_count; i++) {
+        if (threads[i].pending_breakpoint &&
+            (locked_tid == 0 || locked_tid == threads[i].tid)) {
+            tid = threads[i].tid;
+            threads[i].pending_breakpoint = 0;
+            status = (SIGTRAP << 8) | 0x7f;
+            goto dispatch_stop;
+        }
+    }
     for (int i = 0; i < thread_count; i++) {
         /* Under a scheduler lock, only the locked tid gets resumed;
          * every other thread is left stopped, with no exception for
@@ -1752,9 +1921,6 @@ void continue_execution()
     }
 
     for (;;) {
-        int status;
-        pid_t tid;
-
         do {
             tid = waitpid(-1, &status, __WALL);
         } while (tid == -1 && errno == EINTR);
@@ -1764,6 +1930,7 @@ void continue_execution()
             return;
         }
 
+dispatch_stop:
         if (WIFEXITED(status) || WIFSIGNALED(status)) {
             int idx = find_thread_index(tid);
             int was_process_root = (idx >= 0 && threads[idx].pid == tid);
@@ -1965,6 +2132,29 @@ void continue_execution()
             dbg.current_tid = tid;
             sync_stop_other_threads(tid);
 
+            if (bp->hit_count != ~0UL)
+                bp->hit_count++;
+            int stop = 1;
+            if (bp->ignore_count) {
+                bp->ignore_count--;
+                stop = 0;
+            } else if (bp->condition[0]) {
+                unsigned long value;
+                if (evaluate_scalar(bp->condition, bp->addr, &value) != 0)
+                    printf("breakpoint condition evaluation failed; stopping\n");
+                else
+                    stop = value != 0;
+            }
+            if (!stop) {
+                if (step_over_breakpoint(tid, bp) != 0)
+                    return;
+                struct user_regs_struct stepped;
+                if (ptrace(PTRACE_GETREGS, tid, 0, &stepped) == 0 &&
+                    check_watchpoints(tid, &stepped) == 1)
+                    return;
+                goto resume_threads;
+            }
+
             disarm_temp_breakpoint(&next_bp);
             disarm_temp_breakpoint(&finish_bp);
             disarm_temp_breakpoint(&step_over_bp);
@@ -1984,6 +2174,8 @@ void continue_execution()
                 rewind_rip(tid, bp->addr);
             pending_bp_rearm_addr = bp->addr;
             pending_bp_rearm_tid = tid;
+            if (bp->temporary)
+                delete_breakpoint((int)(bp - breakpoints) + 1);
 
             return;
         }

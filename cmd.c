@@ -104,20 +104,23 @@ int cmd_parse_line(const char *line, cmd_t *out,
         tmp[--len] = '\0';
 
     if (!strcmp(cmd, "run")) {
-        /* run takes a file path as its argument; paths may contain '/' so
-         * we read up to the first whitespace rather than using is_word_char. */
-        const char *path_start = tmp;
-        const char *path_end = tmp;
-        while (*path_end && *path_end != ' ' && *path_end != '\t')
-            path_end++;
-        size_t path_len = (size_t)(path_end - path_start);
-        char *prog = path_len ? (char *)malloc(path_len + 1) : NULL;
-        if (prog) {
-            memcpy(prog, path_start, path_len);
-            prog[path_len] = '\0';
-        }
         out->kind = CMD_RUN;
-        out->arg = prog ? prog : dup_str("");
+        out->arg = dup_str(tmp);
+    } else if (!strcmp(cmd, "tbreak")) {
+        out->kind = CMD_TBREAK;
+        out->arg = dup_str(tmp);
+    } else if (!strcmp(cmd, "condition")) {
+        out->kind = CMD_CONDITION;
+        out->arg = dup_str(tmp);
+    } else if (!strcmp(cmd, "enable")) {
+        out->kind = CMD_ENABLE;
+        out->arg = dup_str(tmp);
+    } else if (!strcmp(cmd, "disable")) {
+        out->kind = CMD_DISABLE;
+        out->arg = dup_str(tmp);
+    } else if (!strcmp(cmd, "ignore")) {
+        out->kind = CMD_IGNORE;
+        out->arg = dup_str(tmp);
     } else if (!strcmp(cmd, "c")) {
         out->kind = CMD_C;
     } else if (!strcmp(cmd, "s")) {
@@ -195,7 +198,10 @@ int cmd_parse_line(const char *line, cmd_t *out,
     free(cmd);
     if ((out->kind == CMD_LIST || out->kind == CMD_DIS || out->kind == CMD_BREAK ||
          out->kind == CMD_SHOW || out->kind == CMD_DBG || out->kind == CMD_LINES ||
-         out->kind == CMD_X || out->kind == CMD_PRINT || out->kind == CMD_SET) &&
+         out->kind == CMD_X || out->kind == CMD_PRINT || out->kind == CMD_SET ||
+         out->kind == CMD_RUN || out->kind == CMD_TBREAK ||
+         out->kind == CMD_CONDITION || out->kind == CMD_ENABLE ||
+         out->kind == CMD_DISABLE || out->kind == CMD_IGNORE) &&
         !out->arg) {
         /* OOM */
         if (errbuf && errbufsz) {

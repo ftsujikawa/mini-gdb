@@ -88,7 +88,8 @@ int cmd_parse_line(const char *line, cmd_t *out,
     }
 
     *out = cmd_parsed_result;
-    if (out->arg)
+    /* A trailing escaped space is part of argv, not command padding. */
+    if (out->arg && out->kind != CMD_RUN)
         trim_arg_inplace(out->arg);
     memset(&cmd_parsed_result, 0, sizeof(cmd_parsed_result));
 
