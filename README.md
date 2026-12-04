@@ -1,4 +1,4 @@
-# tdb (mini-gdb)
+# tdb
 
 Linux x86-64向けの、学習・検証用ミニマルソースレベルデバッガです。
 `ptrace(2)`によるプロセス制御と、elfutils の `libelf`／`libdw` による

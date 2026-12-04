@@ -1,5 +1,5 @@
 /*
- * Test program for mini-gdb thread support (threads / thread <num> /
+ * Test program for tdb thread support (threads / thread <num> /
  * per-thread breakpoints, watchpoints, regs, backtrace).
  *
  * Spawns 3 worker threads that each call the same function and write to

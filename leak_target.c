@@ -1,5 +1,5 @@
 /*
- * Test program for mini-gdb heap tracing (set heap-trace on).
+ * Test program for tdb heap tracing (set heap-trace on).
  *
  * Expected result after "run leak_target" + "c":
  *   show leaks  -> 2 leaks, 360 bytes total

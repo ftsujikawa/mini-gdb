@@ -1,5 +1,5 @@
 /*
- * Test program for mini-gdb fork() child process support (threads /
+ * Test program for tdb fork() child process support (threads /
  * lock / unlock / per-process breakpoints, watchpoints, regs).
  *
  * Parent forks 3 child processes that each call the same function.
