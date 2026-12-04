@@ -6,7 +6,7 @@ ELFシンボル・DWARFデバッグ情報（行番号・変数・型）の読み
 
 リポジトリ: https://github.com/ftsujikawa/tdb-linux-c
 プロジェクト名は `tdb-linux-c`、実行コマンドは `tdb`、
-Debianパッケージ名は `mini-gdb` です。
+Debianパッケージ名は `tdb-linux-c` です。
 
 ## ライセンス
 
@@ -122,14 +122,14 @@ Ubuntu 24.04 amd64向けのパッケージをローカルで作成できます�
 ```sh
 sudo apt-get install -y dpkg-dev
 python3 packaging/build_deb.py --version 0.1.0-1
-sudo apt install ./dist/mini-gdb_0.1.0-1_amd64.deb
+sudo apt install ./dist/tdb-linux-c_0.1.0-1_amd64.deb
 tdb
 ```
 
 作成スクリプトは一時ディレクトリにソースをコピーして再ビルドします。
 既存のバイナリ・オブジェクト・生成パーサは再利用しません。
 出力は `dist/`、実行ファイルは `/usr/bin/tdb`、文書は
-`/usr/share/doc/mini-gdb/` に配置します。バージョン指定は
+`/usr/share/doc/tdb-linux-c/` に配置します。バージョン指定は
 `python3 packaging/build_deb.py --version 0.1.0-1` のように行います。
 
 共有ライブラリの実行時依存は `dpkg-shlibdeps` で実バイナリから自動算出します。
@@ -144,14 +144,19 @@ tdb
 再作成してください。パッケージ名やglibc等の互換性を考慮し、他リリースでの動作は保証しません。
 
 ```sh
-dpkg-deb -f dist/mini-gdb_0.1.0-1_amd64.deb Package Version Architecture Depends
-apt-get -s install ./dist/mini-gdb_0.1.0-1_amd64.deb  # インストール前の依存解決確認
-sudo apt remove mini-gdb
+dpkg-deb -f dist/tdb-linux-c_0.1.0-1_amd64.deb Package Version Architecture Depends
+apt-get -s install ./dist/tdb-linux-c_0.1.0-1_amd64.deb  # インストール前の依存解決確認
+sudo apt remove tdb-linux-c
 ```
+
+旧パッケージ `mini-gdb` がインストール済みの場合も、上記のAPTによる
+インストールで `tdb-linux-c` に置き換えます。同じ `/usr/bin/tdb` を所有するため、
+Debianの [Conflicts／Replaces](https://www.debian.org/doc/debian-policy/ch-relationships.html)
+を設定してファイル競合を防ぎます。
 
 既存の `/usr/bin/tdb` がある環境では、ファイルの競合を事前に確認してください。
 本体のMITライセンス、第三者ライセンスの告知と原文をパッケージに同梱します。
-インストール後は `/usr/share/doc/mini-gdb/` の `LICENSE`、`copyright`、
+インストール後は `/usr/share/doc/tdb-linux-c/` の `LICENSE`、`copyright`、
 `THIRD_PARTY_NOTICES.md`、`licenses/` で確認できます。
 依存関係の算出方法は [Debianのdpkg-shlibdepsマニュアル](https://manpages.debian.org/bookworm/dpkg-dev/dpkg-shlibdeps.1.en.html) を参照してください。
 

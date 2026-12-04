@@ -8,6 +8,7 @@ ELF/DWARF 付きの C 実行ファイルです。
 `https://github.com/ftsujikawa/tdb-linux-c` です。実行コマンドは `tdb` です。
 Debianパッケージの構成と文書のインストール先は `packaging/build_deb.py` と
 README.mdの「Debianパッケージでのインストール」を参照してください。
+パッケージ名は `tdb-linux-c`、文書は `/usr/share/doc/tdb-linux-c/` に配置します。
 
 ## ライセンス管理
 

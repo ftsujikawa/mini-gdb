@@ -3,7 +3,7 @@ Upstream-Name: tdb-linux-c
 Source: https://github.com/ftsujikawa/tdb-linux-c
 Comment: tdb-linux-c's original source, documentation and packaging are MIT licensed.
  Third-party components retain their own license terms. See
- THIRD_PARTY_NOTICES.md and licenses/ in /usr/share/doc/mini-gdb/.
+ THIRD_PARTY_NOTICES.md and licenses/ in /usr/share/doc/tdb-linux-c/.
 
 Files: *
 Copyright: 2026 Fumihito TSUJIKAWA

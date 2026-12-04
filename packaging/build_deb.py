@@ -41,14 +41,14 @@ def main():
     # Never reuse tracked binaries, stale objects, or generated parsers.
     generated = {"cmd_parser.c", "cmd_parser.h", "cmd_lexer.c",
                  "expr_parser.c", "expr_parser.h", "expr_lexer.c"}
-    with tempfile.TemporaryDirectory(prefix="mini-gdb-deb-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="tdb-linux-c-deb-") as temporary:
         work = Path(temporary)
         for path in ROOT.iterdir():
             if path.is_file() and (path.suffix in (".c", ".h", ".y", ".l") or path.name == "Makefile"):
                 if path.name not in generated:
                     shutil.copy2(path, work / path.name)
         subprocess.run(["make", "-B", "tdb"], cwd=work, env=env, check=True)
-        stage = work / "debian/mini-gdb"
+        stage = work / "debian/tdb-linux-c"
         control = stage / "DEBIAN"
         control.mkdir(parents=True)
         binary = stage / "usr/bin/tdb"
@@ -61,14 +61,14 @@ def main():
         debian = work / "debian"
         debian.mkdir(exist_ok=True)
         (debian / "control").write_text(
-            "Source: mini-gdb\nSection: devel\nPriority: optional\n"
-            "Maintainer: mini-gdb contributors <noreply@github.com>\n"
+            "Source: tdb-linux-c\nSection: devel\nPriority: optional\n"
+            "Maintainer: tdb-linux-c contributors <noreply@github.com>\n"
             "Build-Depends: libelf-dev (>= 0.171), libdw-dev (>= 0.171)\n\n"
-            "Package: mini-gdb\nArchitecture: amd64\nDescription: Minimal Linux debugger\n")
+            "Package: tdb-linux-c\nArchitecture: amd64\nDescription: Minimal Linux debugger\n")
         substitutions = output("dpkg-shlibdeps", "-O", "-e" + str(binary.relative_to(work)), cwd=work)
         dependencies = next(line.split("=", 1)[1] for line in substitutions.splitlines()
                             if line.startswith("shlibs:Depends="))
-        docs = stage / "usr/share/doc/mini-gdb"
+        docs = stage / "usr/share/doc/tdb-linux-c"
         docs.mkdir(parents=True)
         shutil.copy2(ROOT / "README.md", docs / "README.md")
         for source in (ROOT / "docs").glob("*.md"):
@@ -77,10 +77,10 @@ def main():
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             shutil.copy2(ROOT / name, docs / name)
         shutil.copytree(ROOT / "licenses", docs / "licenses")
-        changelog = ("mini-gdb (" + version + ") unstable; urgency=medium\n\n"
+        changelog = ("tdb-linux-c (" + version + ") unstable; urgency=medium\n\n"
                      "  * Local binary package with automatically inferred\n"
                      "    shared-library dependencies.\n\n"
-                     " -- mini-gdb contributors <noreply@github.com>  " +
+                     " -- tdb-linux-c contributors <noreply@github.com>  " +
                      formatdate(int(env["SOURCE_DATE_EPOCH"])) + "\n")
         (docs / "changelog.Debian.gz").write_bytes(gzip.compress(changelog.encode(), mtime=0))
         manual = stage / "usr/share/man/man1/tdb.1.gz"
@@ -89,12 +89,14 @@ def main():
         manual.chmod(0o644)
         size = sum(p.stat().st_size for p in (stage / "usr").rglob("*") if p.is_file())
         (control / "control").write_text(
-            "Package: mini-gdb\nVersion: " + version + "\nArchitecture: " + arch + "\n"
+            "Package: tdb-linux-c\nVersion: " + version + "\nArchitecture: " + arch + "\n"
             "Section: devel\nPriority: optional\n"
-            "Maintainer: mini-gdb contributors <noreply@github.com>\n"
+            "Maintainer: tdb-linux-c contributors <noreply@github.com>\n"
             "Homepage: https://github.com/ftsujikawa/tdb-linux-c\n"
             "Installed-Size: " + str((size + 1023) // 1024) + "\n"
             "Depends: " + dependencies + ", binutils\n"
+            "Conflicts: mini-gdb\n"
+            "Replaces: mini-gdb\n"
             "Description: Minimal source-level debugger for Linux x86-64\n"
             " A ptrace debugger using elfutils libelf and libdw, with breakpoints,\n"
             " expression evaluation, thread tracking and heap tracing.\n")
@@ -109,7 +111,7 @@ def main():
                 path.chmod(0o644)
         for path in control.iterdir():
             path.chmod(0o644)
-        artifact = destination / ("mini-gdb_" + version + "_" + arch + ".deb")
+        artifact = destination / ("tdb-linux-c_" + version + "_" + arch + ".deb")
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(stage), str(artifact)],
                        env=env, check=True)
         print("Depends: " + dependencies + ", binutils")
