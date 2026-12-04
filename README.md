@@ -1,8 +1,12 @@
-# tdb (mini-gdb)
+# tdb-linux-c
 
 Linux x86-64向けの、学習・検証用ミニマルソースレベルデバッガです。
 `ptrace(2)`によるプロセス制御と、elfutils の `libelf`／`libdw` による
 ELFシンボル・DWARFデバッグ情報（行番号・変数・型）の読み込みを実装しています。
+
+リポジトリ: https://github.com/ftsujikawa/tdb-linux-c
+プロジェクト名は `tdb-linux-c`、実行コマンドは `tdb`、
+Debianパッケージ名は `mini-gdb` です。
 
 ## ライセンス
 
@@ -40,6 +44,11 @@ libelf／libdwにはLGPL-3.0-or-laterの条件が適用されます。
 区切って指定してください。Bison版では `p/x x` は受け付けません。
 
 ## ビルド
+
+```sh
+git clone https://github.com/ftsujikawa/tdb-linux-c.git
+cd tdb-linux-c
+```
 
 必要なツールは `gcc`、`make`、`pkg-config`、開発ライブラリは
 elfutils 0.171以上の `libelf` と `libdw` です（検証環境: 0.190）。

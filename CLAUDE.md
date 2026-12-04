@@ -1,8 +1,13 @@
-# tdb (mini-gdb) 開発ガイド
+# tdb-linux-c 開発ガイド
 
 このリポジトリは、Linux x86-64 上で動作する学習・検証用のミニマルな
 ソースレベルデバッガ `tdb` です。デバッグ対象は主に `gcc -g` で生成した
 ELF/DWARF 付きの C 実行ファイルです。
+
+プロジェクト／リポジトリ名は `tdb-linux-c`、リポジトリURLは
+`https://github.com/ftsujikawa/tdb-linux-c` です。実行コマンドは `tdb` です。
+Debianパッケージの構成と文書のインストール先は `packaging/build_deb.py` と
+README.mdの「Debianパッケージでのインストール」を参照してください。
 
 ## ライセンス管理
 

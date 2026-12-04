@@ -92,7 +92,7 @@ def main():
             "Package: mini-gdb\nVersion: " + version + "\nArchitecture: " + arch + "\n"
             "Section: devel\nPriority: optional\n"
             "Maintainer: mini-gdb contributors <noreply@github.com>\n"
-            "Homepage: https://github.com/ftsujikawa/mini-gdb\n"
+            "Homepage: https://github.com/ftsujikawa/tdb-linux-c\n"
             "Installed-Size: " + str((size + 1023) // 1024) + "\n"
             "Depends: " + dependencies + ", binutils\n"
             "Description: Minimal source-level debugger for Linux x86-64\n"

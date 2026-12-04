@@ -1,14 +1,14 @@
 # Third-party notices
 
-mini-gdb's original source, documentation and packaging are licensed under
+tdb-linux-c's original source, documentation and packaging are licensed under
 the MIT License in `LICENSE`. This does not replace the following third-party
 licenses or copyright notices.
 
 ## elfutils libelf and libdw
 
-mini-gdb dynamically links the system's libelf and libdw libraries. These
+tdb-linux-c dynamically links the system's libelf and libdw libraries. These
 libraries are not bundled in the `.deb`; APT installs their runtime packages.
-mini-gdb uses them under the GNU Lesser General Public License, version 3 or
+tdb-linux-c uses them under the GNU Lesser General Public License, version 3 or
 later (LGPL-3.0-or-later). elfutils also offers a GPL-2.0-or-later alternative.
 
 Copyright holders and component-specific notices for the verified elfutils
@@ -29,7 +29,7 @@ source-provision obligations must also be satisfied.
 
 ## GNU Bison generated parser skeleton
 
-When Bison and Flex are available, mini-gdb compiles generated command and
+When Bison and Flex are available, tdb-linux-c compiles generated command and
 expression parsers. The verified Bison 3.8.2 skeleton is copyrighted by the
 Free Software Foundation and licensed under GPL-3.0-or-later with the Bison
 special exception (Bison-exception-2.2). The exception permits distribution
