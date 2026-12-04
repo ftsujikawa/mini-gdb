@@ -74,7 +74,7 @@ ldd ./tdb  # libdw.so.1 と libelf.so.1 が解決されていることを確認
 python3 tests/run.py 16  # ELF／DWARFライブラリ統合テスト
 ```
 
-`tdb`本体と、動作確認用のサンプルデバッギー（`target`/`leak_target`/
+`src/` のソースから`tdb`本体を、リポジトリ直下の`*.c`から動作確認用のサンプルデバッギー（`target`/`leak_target`/
 `thread_target`/`fork_target`）が生成されます。`bison`/`flex`が入って
 いれば自動検出して利用し、無ければ内蔵パーサにフォールバックします。
 
@@ -90,7 +90,7 @@ gcc -g -O0 -fno-omit-frame-pointer program.c -o program
 ```
 
 別の環境から取得した同梱バイナリを使う場合や、パーサ構成を切り替えた場合は
-`make -B` で再ビルドしてください。生成パーサの `.c`/`.h` は生成物です。
+`make -B` で再ビルドしてください。`src/` に出力される生成パーサの `.c`/`.h` と `.o` は生成物です。
 
 ## 使い方
 
@@ -228,8 +228,8 @@ MAKEFLAGS='HAVE_BISON= HAVE_FLEX=' python3 tests/run.py  # 手書き版で全件
 
 ## ELF／DWARFライブラリ
 
-`elf_image.c` がファイルとlibelfハンドルを管理し、`sym.c` はGElf APIで
-シンボルとPLTを読み込みます。`dwarf.c` はlibdwで複数コンパイル単位のDIE、
+`src/elf_image.c` がファイルとlibelfハンドルを管理し、`src/sym.c` はGElf APIで
+シンボルとPLTを読み込みます。`src/dwarf.c` はlibdwで複数コンパイル単位のDIE、
 型、変数位置、行番号を取得し、既存の式評価・停止点モデルへ変換します。
 型の遅延参照のため、DWARFハンドルは次回の `run` または終了まで保持します。
 
