@@ -2,3 +2,9 @@ __pycache__/
 *.pyc
 *.o
 /tests/fixtures/features
+/src/cmd_parser.c
+/src/cmd_parser.h
+/src/cmd_lexer.c
+/src/expr_parser.c
+/src/expr_parser.h
+/src/expr_lexer.c

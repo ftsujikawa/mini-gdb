@@ -1,4 +1,4 @@
-# tdb (mini-gdb) 開発ガイド
+# tdb 開発ガイド
 
 このリポジトリは、Linux x86-64 上で動作する学習・検証用のミニマルな
 ソースレベルデバッガ `tdb` です。デバッグ対象は主に `gcc -g` で生成した
@@ -22,6 +22,9 @@ ELF/DWARF 付きの C 実行ファイルです。
 - Ctrl+C の SIGINT 転送、エラー時も継続する REPL
 
 ## 構成
+
+デバッガ本体のソース（`.c`/`.h`/`.y`/`.l`）は `src/` にあり、生成パーサと `.o` も `src/` に出力されます。
+サンプルデバッギー、`Makefile`、ビルドした `tdb` はリポジトリ直下です。
 
 - `dbg.h`, `dbg_globals.c`: 共通型、固定上限、グローバルなデバッガ状態
 - `exec.c`: 対象起動、ptrace wait/continue、スレッド/プロセス管理、ブレークポイント、ウォッチポイント、step制御
@@ -57,7 +60,7 @@ make clean
 
 `bison` と `flex` が両方見つかる場合、Makefile は生成ソースをビルドし、
 見つからない場合は手書きの `cmd.c` と `expr.c` のパーサを使います。生成物
-（`cmd_parser.c`、`cmd_lexer.c`、`expr_parser.c` 等）はソース管理対象ではなく、
+（`src/cmd_parser.c`、`src/cmd_lexer.c`、`src/expr_parser.c` 等）はソース管理対象ではなく、
 `make clean` で削除されます。
 
 デバッグ対象は通常 `gcc -g` でビルドしてください。スレッド対象には
